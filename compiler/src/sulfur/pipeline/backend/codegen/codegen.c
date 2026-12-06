@@ -639,7 +639,7 @@ static void emit_relational(
 }
 
 static void emit_label(char **buff, size_t *len, size_t *capacity, sf_ir_operation op) {
-    emitf(buff, len, capacity, ".L%zu:", op.operand1.label_id);
+    emitf(buff, len, capacity, ".L%zu:\n", op.operand1.label_id);
 }
 
 static void emit_jmp_incond(
@@ -708,8 +708,6 @@ static void emit_function(
     emitf(buff, len, capacity, "\tsub rsp, %" PRId64 "\n", frame_size(&map));
 
     if (func->parameter_count > 0) {
-        emitf(buff, len, capacity, "\n");
-
         for (size_t i = 0; i < func->parameter_count; i++) {
             const char *name = func->parameters[i].name;
             uint8_t size = sf_type_kind_width_bytes(func->parameters[i].type);
@@ -740,8 +738,6 @@ static void emit_function(
             }
         }
     }
-
-    sf_string_push("\n", buff, len, capacity);
 
     emit_operations(buff, len, capacity, func->operations, func->operation_count, &map);
 

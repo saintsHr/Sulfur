@@ -300,9 +300,19 @@ static sf_ast_node *parse_var_assign(sf_parser *p) {
 static sf_ast_node *parse_if(sf_parser *p) {
     const sf_token *token = sf_parser_advance(p);
 
+    if (!sf_parser_expect(p, SF_TOKEN_TYPE_LPAREN)) {
+        sf_parser_recover_statement(p);
+        return NULL;
+    }
+
     sf_ast_node *condition = sf_parser_parse_expression(p);
 
     if (condition == NULL) {
+        sf_parser_recover_statement(p);
+        return NULL;
+    }
+
+    if (!sf_parser_expect(p, SF_TOKEN_TYPE_RPAREN)) {
         sf_parser_recover_statement(p);
         return NULL;
     }
@@ -337,9 +347,19 @@ static sf_ast_node *parse_if(sf_parser *p) {
 static sf_ast_node *parse_while(sf_parser *p) {
     const sf_token *token = sf_parser_advance(p);
 
+    if (!sf_parser_expect(p, SF_TOKEN_TYPE_LPAREN)) {
+        sf_parser_recover_statement(p);
+        return NULL;
+    }
+
     sf_ast_node *condition = sf_parser_parse_expression(p);
 
     if (condition == NULL) {
+        sf_parser_recover_statement(p);
+        return NULL;
+    }
+
+    if (!sf_parser_expect(p, SF_TOKEN_TYPE_RPAREN)) {
         sf_parser_recover_statement(p);
         return NULL;
     }

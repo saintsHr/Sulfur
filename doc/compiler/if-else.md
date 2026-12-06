@@ -47,7 +47,7 @@ bool adult;
 
 if (age >= 18) {
     adult = true
-} (else) {
+} else {
     adult = false;
 }
 ```

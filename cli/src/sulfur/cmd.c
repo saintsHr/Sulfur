@@ -202,7 +202,7 @@ static bool command_version(int argc, char **argv) {
     const char *reset = color(stdout, SF_COLOR_RESET);
 
     printf(
-        "%sVersion v0.2.0%s\n"
+        "%sVersion v0.2.1%s\n"
         "Copyright (C) 2026 %ssaintsHr%s\n"
         "Licensed under the %sMIT license%s\n",
         cyan, reset, green, reset, yellow, reset
@@ -286,7 +286,7 @@ static bool command_new(int argc, char **argv) {
     written = snprintf(
         main_file_content, sizeof(main_file_content),
 
-        "fn main() i32 {\n"
+        "pub fn main() i32 {\n"
         "\treturn 0;\n"
         "}\n"
     );
