@@ -37,6 +37,7 @@ set(SOURCES
 	src/sulfur/pipeline/midend/optimization/passes/constant_folding.c
 	src/sulfur/pipeline/backend/codegen/codegen.c
 	src/sulfur/pipeline/backend/codegen/stack.c
+	src/sulfur/pipeline/backend/codegen/register.c
 	src/sulfur/module/module.c
 )
 

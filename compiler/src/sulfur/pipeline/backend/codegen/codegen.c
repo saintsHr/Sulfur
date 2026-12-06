@@ -9,26 +9,13 @@
 #include <string.h>
 
 #include "sulfur/io/log.h"
+#include "sulfur/pipeline/backend/codegen/register.h"
 #include "sulfur/pipeline/backend/codegen/stack.h"
 #include "sulfur/pipeline/midend/ir/ir.h"
 #include "sulfur/shared/string.h"
 #include "sulfur/shared/type.h"
 
 #define FMT_SIZE 256
-
-typedef enum {
-    SF_REGISTER_RAX,
-    SF_REGISTER_EAX,
-    SF_REGISTER_AX,
-    SF_REGISTER_AL,
-} sf_register;
-
-typedef enum {
-    SF_PREFIX_BYTE,
-    SF_PREFIX_WORD,
-    SF_PREFIX_DWORD,
-    SF_PREFIX_QWORD,
-} sf_size_prefix;
 
 static const size_t k_initial_capacity = 4096;
 
@@ -43,7 +30,6 @@ static void load_large_immediate(
     char **buff, size_t *len, size_t *capacity, sf_ir_operand operand, uint8_t size,
     char *fmt, size_t fmt_size
 );
-static const char *param_register(uint8_t index, uint8_t size);
 static void emit_binary(
     char **buff, size_t *len, size_t *capacity, const char *mnemonic, sf_ir_operation op,
     const sf_stack_map *map
@@ -137,13 +123,6 @@ static void emit_operations(
 
 static sf_stack_offset_size frame_size(const sf_stack_map *map);
 
-static sf_register register_from_size(uint8_t size);
-static sf_size_prefix prefix_from_size(uint8_t size);
-static const char *counter_register(uint8_t size);
-
-static const char *register_to_string(sf_register reg);
-static const char *prefix_to_string(sf_size_prefix prefix);
-
 char *sf_codegen_run(
     const sf_ir_program *program, const sf_compilation_options *options
 ) {
@@ -197,7 +176,7 @@ static void format_operand(
     dst_str[0] = '\0';
 
     uint8_t size = sf_type_kind_width_bytes(op.value_type);
-    const char *prefix = prefix_to_string(prefix_from_size(size));
+    const char *prefix = sf_size_prefix_string[sf_size_prefix_from_size(size)];
 
     switch (op.type) {
         case SF_IR_OPERAND_TYPE_IMMEDIATE: {
@@ -302,39 +281,6 @@ static void load_large_immediate(
     snprintf(fmt, fmt_size, "rcx");
 }
 
-static const char *param_register(uint8_t index, uint8_t size) {
-    static const char *registers[6][4] = {
-        {"rdi", "edi", "di",  "dil"},
-        {"rsi", "esi", "si",  "sil"},
-        {"rdx", "edx", "dx",  "dl" },
-        {"rcx", "ecx", "cx",  "cl" },
-        {"r8",  "r8d", "r8w", "r8b"},
-        {"r9",  "r9d", "r9w", "r9b"},
-    };
-
-    if (index >= 6) {
-        return NULL;
-    }
-
-    switch (size) {
-        case 8: {
-            return registers[index][0];
-        }
-        case 4: {
-            return registers[index][1];
-        }
-        case 2: {
-            return registers[index][2];
-        }
-        case 1: {
-            return registers[index][3];
-        }
-        default: {
-            return NULL;
-        }
-    }
-}
-
 static void emit_binary(
     char **buff, size_t *len, size_t *capacity, const char *mnemonic, sf_ir_operation op,
     const sf_stack_map *map
@@ -359,7 +305,7 @@ static void emit_binary(
         return;
     }
 
-    const char *reg_str = register_to_string(register_from_size(size));
+    const char *reg_str = sf_register_string[sf_register_from_size(size)];
 
     emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
     emitf(buff, len, capacity, "\t%s %s, %s\n", mnemonic, reg_str, src2_fmt);
@@ -399,7 +345,7 @@ static void emit_mult(
         buff, len, capacity, op.operand3, size, src2_fmt, sizeof(src2_fmt)
     );
 
-    const char *reg_str = register_to_string(register_from_size(size));
+    const char *reg_str = sf_register_string[sf_register_from_size(size)];
 
     emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
     emitf(buff, len, capacity, "\timul %s, %s\n", reg_str, src2_fmt);
@@ -420,16 +366,16 @@ static void emit_div(
     bool is_signed = sf_type_kind_is_signed(op.operand1.value_type);
     const char *div_instr = is_signed ? "idiv" : "div";
 
-    const char *reg_str = register_to_string(register_from_size(size));
+    const char *reg_str = sf_register_string[sf_register_from_size(size)];
 
     emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
     emit_dividend_extension(buff, len, capacity, size, is_signed);
 
     if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
-        const char *reg_cx = counter_register(size);
+        const char *reg = sf_register_string[sf_register_counter_from_size(size)];
 
-        emitf(buff, len, capacity, "\tmov %s, %s\n", reg_cx, src2_fmt);
-        emitf(buff, len, capacity, "\t%s %s\n", div_instr, reg_cx);
+        emitf(buff, len, capacity, "\tmov %s, %s\n", reg, src2_fmt);
+        emitf(buff, len, capacity, "\t%s %s\n", div_instr, reg);
     } else {
         emitf(buff, len, capacity, "\t%s %s\n", div_instr, src2_fmt);
     }
@@ -479,7 +425,7 @@ static void emit_neg(
     }
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
-    const char *reg_str = register_to_string(register_from_size(size));
+    const char *reg_str = sf_register_string[sf_register_from_size(size)];
 
     emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
     emitf(buff, len, capacity, "\tneg %s\n", reg_str);
@@ -501,7 +447,7 @@ static void emit_not(
     }
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
-    const char *reg_str = register_to_string(register_from_size(size));
+    const char *reg_str = sf_register_string[sf_register_from_size(size)];
 
     emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
     emit_not_on(buff, len, capacity, op.opcode, reg_str);
@@ -529,7 +475,7 @@ static void emit_shift(
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
-    const char *reg_str = register_to_string(register_from_size(size));
+    const char *reg_str = sf_register_string[sf_register_from_size(size)];
 
     emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
 
@@ -537,9 +483,9 @@ static void emit_shift(
         emitf(buff, len, capacity, "\t%s %s, %s\n", mnemonic, reg_str, src2_fmt);
     } else {
         uint8_t src2_size = sf_type_kind_width_bytes(op.operand3.value_type);
-        const char *reg_cx = counter_register(src2_size);
+        const char *reg = sf_register_string[sf_register_counter_from_size(src2_size)];
 
-        emitf(buff, len, capacity, "\tmov %s, %s\n", reg_cx, src2_fmt);
+        emitf(buff, len, capacity, "\tmov %s, %s\n", reg, src2_fmt);
         emitf(buff, len, capacity, "\t%s %s, cl\n", mnemonic, reg_str);
     }
 
@@ -569,7 +515,7 @@ static void emit_convert(
     uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
     uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
 
-    const char *dst_reg_str = register_to_string(register_from_size(dst_size));
+    const char *dst_reg_str = sf_register_string[sf_register_from_size(dst_size)];
 
     if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE || src_size == dst_size) {
         emitf(buff, len, capacity, "\tmov %s, %s\n", dst_reg_str, src_fmt);
@@ -585,7 +531,7 @@ static void emit_convert(
         } else if (is_signed) {
             emitf(buff, len, capacity, "\tmovsx %s, %s\n", dst_reg_str, src_fmt);
         } else if (src_size == 4) {
-            const char *eax = register_to_string(SF_REGISTER_EAX);
+            const char *eax = sf_register_string[SF_REGISTER_EAX];
             emitf(buff, len, capacity, "\tmov %s, %s\n", eax, src_fmt);
         } else {
             emitf(buff, len, capacity, "\tmovzx %s, %s\n", dst_reg_str, src_fmt);
@@ -595,7 +541,7 @@ static void emit_convert(
         return;
     }
 
-    const char *src_reg_str = register_to_string(register_from_size(src_size));
+    const char *src_reg_str = sf_register_string[sf_register_from_size(src_size)];
 
     emitf(buff, len, capacity, "\tmov %s, %s\n", src_reg_str, src_fmt);
     emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
@@ -640,7 +586,7 @@ static void emit_relational(
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand2.value_type);
-    const char *reg_str = register_to_string(register_from_size(size));
+    const char *reg_str = sf_register_string[sf_register_from_size(size)];
 
     load_large_immediate(
         buff, len, capacity, op.operand3, size, src2_fmt, sizeof(src2_fmt)
@@ -711,7 +657,7 @@ static void emit_jmp_cond(
     format_operand(cond_fmt, sizeof(cond_fmt), op.operand2, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand2.value_type);
-    const char *reg_str = register_to_string(register_from_size(size));
+    const char *reg_str = sf_register_string[sf_register_from_size(size)];
 
     emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, cond_fmt);
     emitf(buff, len, capacity, "\tcmp %s, 0\n", reg_str);
@@ -724,7 +670,7 @@ static void emit_return(
 ) {
     if (op.operand1.type != SF_IR_OPERAND_TYPE_NONE) {
         uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
-        const char *reg = register_to_string(register_from_size(size));
+        const char *reg = sf_register_string[sf_register_from_size(size)];
 
         char fmt[FMT_SIZE];
         format_operand(fmt, sizeof(fmt), op.operand1, map);
@@ -768,11 +714,11 @@ static void emit_function(
             const char *name = func->parameters[i].name;
             uint8_t size = sf_type_kind_width_bytes(func->parameters[i].type);
 
-            const char *prefix = prefix_to_string(prefix_from_size(size));
+            const char *prefix = sf_size_prefix_string[sf_size_prefix_from_size(size)];
             sf_stack_offset_size offset = stack_offset(&map, name);
 
             if (i < 6) {
-                const char *reg = param_register((uint8_t)i, size);
+                const char *reg = sf_register_string[sf_register_param((uint8_t)i, size)];
 
                 emitf(
                     buff, len, capacity, "\tmov %s [rbp%+" PRId64 "], %s\n", prefix,
@@ -780,7 +726,7 @@ static void emit_function(
                 );
             } else {
                 sf_stack_offset_size arg_offset = 16 + (sf_stack_offset_size)(i - 6) * 8;
-                const char *reg = register_to_string(register_from_size(size));
+                const char *reg = sf_register_string[sf_register_from_size(size)];
 
                 emitf(
                     buff, len, capacity, "\tmov %s, %s [rbp+%" PRId64 "]\n", reg, prefix,
@@ -827,7 +773,7 @@ static void emit_call(
 
         uint8_t size = sf_type_kind_width_bytes(param.value_type);
         uint8_t reg_size = size <= 2 ? 4 : size;
-        const char *reg = param_register((uint8_t)i, reg_size);
+        const char *reg = sf_register_string[sf_register_param((uint8_t)i, reg_size)];
 
         if (size <= 2 && param.type != SF_IR_OPERAND_TYPE_IMMEDIATE) {
             const char *ext =
@@ -849,7 +795,7 @@ static void emit_call(
         format_operand(fmt, sizeof(fmt), call.operand1, map);
 
         uint8_t size = sf_type_kind_width_bytes(call.operand1.value_type);
-        const char *reg = register_to_string(register_from_size(size));
+        const char *reg = sf_register_string[sf_register_from_size(size)];
 
         emitf(buff, len, capacity, "\tmov %s, %s\n", fmt, reg);
     }
@@ -1032,94 +978,4 @@ static sf_stack_offset_size frame_size(const sf_stack_map *map) {
     stack_size = (stack_size + 15) / 16 * 16;
 
     return stack_size;
-}
-
-static sf_register register_from_size(uint8_t size) {
-    if (size <= 1) {
-        return SF_REGISTER_AL;
-    }
-
-    if (size <= 2) {
-        return SF_REGISTER_AX;
-    }
-
-    if (size <= 4) {
-        return SF_REGISTER_EAX;
-    }
-
-    return SF_REGISTER_RAX;
-}
-
-static sf_size_prefix prefix_from_size(uint8_t size) {
-    if (size <= 1) {
-        return SF_PREFIX_BYTE;
-    }
-
-    if (size <= 2) {
-        return SF_PREFIX_WORD;
-    }
-
-    if (size <= 4) {
-        return SF_PREFIX_DWORD;
-    }
-
-    return SF_PREFIX_QWORD;
-}
-
-static const char *counter_register(uint8_t size) {
-    if (size <= 1) {
-        return "cl";
-    }
-
-    if (size <= 2) {
-        return "cx";
-    }
-
-    if (size <= 4) {
-        return "ecx";
-    }
-
-    return "rcx";
-}
-
-static const char *register_to_string(sf_register reg) {
-    switch (reg) {
-        case SF_REGISTER_AL: {
-            return "al";
-        }
-        case SF_REGISTER_AX: {
-            return "ax";
-        }
-        case SF_REGISTER_EAX: {
-            return "eax";
-        }
-        case SF_REGISTER_RAX: {
-            return "rax";
-        }
-
-        default: {
-            return "rax";
-        }
-    }
-}
-
-static const char *prefix_to_string(sf_size_prefix prefix) {
-    switch (prefix) {
-        case SF_PREFIX_BYTE: {
-            return "BYTE";
-        }
-        case SF_PREFIX_WORD: {
-            return "WORD";
-        }
-        case SF_PREFIX_DWORD: {
-            return "DWORD";
-        }
-        case SF_PREFIX_QWORD: {
-            return "QWORD";
-        }
-
-        default: {
-            return "QWORD";
-        }
-    }
 }
