@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <stddef.h>
@@ -31,3 +30,5 @@ void *sf_arena_grow_one(
 );
 
 void sf_arena_free(sf_arena *arena);
+
+char *sf_arena_copy_string(sf_arena *arena, const char *str);

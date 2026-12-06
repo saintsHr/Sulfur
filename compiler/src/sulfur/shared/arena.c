@@ -1,5 +1,6 @@
 #include "sulfur/shared/arena.h"
 #include "sulfur/io/log.h"
+#include "sulfur/shared/string.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -117,6 +118,16 @@ void sf_arena_free(sf_arena *arena) {
 
     arena->first = NULL;
     arena->current = NULL;
+}
+
+char *sf_arena_copy_string(sf_arena *arena, const char *str) {
+    char *copy = sf_string_dup_arena(arena, str);
+
+    if (copy == NULL) {
+        sf_log_out_of_memory("N/A");
+    }
+
+    return copy;
 }
 
 static bool align_up_overflows(size_t n, size_t align) {

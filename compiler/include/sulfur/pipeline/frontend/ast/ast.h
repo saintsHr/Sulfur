@@ -161,59 +161,66 @@ typedef struct sf_ast_node_program {
     size_t import_capacity;
 } sf_ast_node_program;
 
-void sf_print_ast(const sf_ast_node *root);
-void sf_program_add_statement(
+void sf_ast_print(const sf_ast_node *root);
+void sf_ast_node_program_add_statement(
     sf_arena *arena, sf_ast_node_program *program, sf_ast_node *stmt
 );
-void sf_program_add_import(
+void sf_ast_node_program_add_import(
     sf_arena *arena, sf_ast_node_program *program, sf_ast_node_import *import
 );
-void sf_block_add_statement(sf_arena *arena, sf_ast_node_block *block, sf_ast_node *stmt);
-void sf_function_add_parameter(
+void sf_ast_node_block_add_statement(
+    sf_arena *arena, sf_ast_node_block *block, sf_ast_node *stmt
+);
+void sf_ast_node_func_decl_add_parameter(
     sf_arena *arena, sf_ast_node_func_decl *function, sf_parameter param
 );
-void sf_call_add_argument(
+void sf_ast_node_func_call_add_argument(
     sf_arena *arena, sf_ast_node_func_call *call, sf_ast_node *argument
 );
-void sf_namespace_add_item(sf_arena *arena, sf_ast_node_namespace *ns, sf_ast_node *item);
-bool sf_path_add_segment(sf_arena *arena, sf_path *path, const char *name, sf_span span);
-sf_ast_node_program *sf_new_program_node(sf_arena *arena);
-sf_ast_node_block *sf_new_block_node(sf_arena *arena, sf_span span);
-sf_ast_node_literal *sf_new_literal_node(
+void sf_ast_node_namespace_add_item(
+    sf_arena *arena, sf_ast_node_namespace *ns, sf_ast_node *item
+);
+sf_ast_node_program *sf_ast_node_new_program(sf_arena *arena);
+sf_ast_node_block *sf_ast_node_new_block(sf_arena *arena, sf_span span);
+sf_ast_node_literal *sf_ast_node_new_literal(
     sf_arena *arena, const char *value, sf_token_type token_type, sf_span span
 );
-sf_ast_node_identifier *sf_new_identifier_node(sf_arena *arena, sf_span span);
-sf_ast_node_binary *sf_new_binary_node(
+sf_ast_node_identifier *sf_ast_node_new_identifier(sf_arena *arena, sf_span span);
+sf_ast_node_binary *sf_ast_node_new_binary(
     sf_arena *arena, sf_ast_node *left, sf_ast_node *right, sf_operation_type op,
     sf_span span
 );
-sf_ast_node_var_decl *sf_new_var_decl_node(
+sf_ast_node_var_decl *sf_ast_node_new_var_decl(
     sf_arena *arena, const char *name, sf_type_kind type, sf_ast_node *value,
     sf_qualifiers qualifiers, sf_attributes attributes, sf_span span
 );
-sf_ast_node_var_assign *sf_new_var_assign_node(
+sf_ast_node_var_assign *sf_ast_node_new_var_assign(
     sf_arena *arena, sf_ast_node *value, sf_span span
 );
-sf_ast_node_unary *sf_new_unary_node(
+sf_ast_node_unary *sf_ast_node_new_unary(
     sf_arena *arena, sf_ast_node *operand, sf_operation_type op, sf_span span
 );
-sf_ast_node_cast *sf_new_cast_node(
+sf_ast_node_cast *sf_ast_node_new_cast(
     sf_arena *arena, sf_ast_node *operand, sf_type_kind target_type, sf_span span
 );
-sf_ast_node_if *sf_new_if_node(
+sf_ast_node_if *sf_ast_node_new_if(
     sf_arena *arena, sf_ast_node *condition, sf_ast_node *branch_then,
     sf_ast_node *branch_else, sf_span span
 );
-sf_ast_node_while *sf_new_while_node(
+sf_ast_node_while *sf_ast_node_new_while(
     sf_arena *arena, sf_ast_node *condition, sf_ast_node *branch_do, sf_span span
 );
-sf_ast_node_func_decl *sf_new_func_decl_node(
+sf_ast_node_func_decl *sf_ast_node_new_func_decl(
     sf_arena *arena, const char *name, sf_type_kind return_type, sf_qualifiers qualifiers,
     sf_attributes attributes, sf_span span
 );
-sf_ast_node_return *sf_new_return_node(sf_arena *arena, sf_ast_node *value, sf_span span);
-sf_ast_node_func_call *sf_new_func_call_node(
+sf_ast_node_return *sf_ast_node_new_return(
+    sf_arena *arena, sf_ast_node *value, sf_span span
+);
+sf_ast_node_func_call *sf_ast_node_new_func_call(
     sf_arena *arena, sf_ast_node *callee, sf_span span
 );
-sf_ast_node_import *sf_new_import_node(sf_arena *arena, const char *path, sf_span span);
-sf_ast_node_namespace *sf_new_namespace_node(sf_arena *arena, sf_span span);
+sf_ast_node_import *sf_ast_node_new_import(
+    sf_arena *arena, const char *path, sf_span span
+);
+sf_ast_node_namespace *sf_ast_node_new_namespace(sf_arena *arena, sf_span span);

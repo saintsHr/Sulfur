@@ -16,7 +16,7 @@ static void describe_token(const sf_token *token, char *buf, size_t size);
 sf_ast_node_program *sf_parser_run(
     sf_arena *arena, sf_token_list list, const char *filename
 ) {
-    sf_ast_node_program *program = sf_new_program_node(arena);
+    sf_ast_node_program *program = sf_ast_node_new_program(arena);
 
     if (program == NULL || list.count == 0) {
         return program;
@@ -35,9 +35,11 @@ sf_ast_node_program *sf_parser_run(
 
         if (node != NULL) {
             if (node->type == SF_AST_NODE_TYPE_IMPORT) {
-                sf_program_add_import(arena, program, (sf_ast_node_import *)node);
+                sf_ast_node_program_add_import(
+                    arena, program, (sf_ast_node_import *)node
+                );
             } else {
-                sf_program_add_statement(arena, program, node);
+                sf_ast_node_program_add_statement(arena, program, node);
             }
         } else if (parser.current == start) {
             sf_parser_advance(&parser);
@@ -215,7 +217,7 @@ static void describe_token(const sf_token *token, char *buf, size_t size) {
 }
 
 sf_ast_node_identifier *sf_parser_make_identifier(sf_parser *p, const sf_token *token) {
-    sf_ast_node_identifier *id = sf_new_identifier_node(p->arena, token->span);
+    sf_ast_node_identifier *id = sf_ast_node_new_identifier(p->arena, token->span);
 
     if (id == NULL) {
         return NULL;

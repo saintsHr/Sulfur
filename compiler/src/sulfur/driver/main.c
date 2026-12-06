@@ -133,7 +133,7 @@ static void dump_stages(sf_compilation *compilation) {
     sf_token_list_print(&compilation->tokens);
 
     printf("\n[AST]:\n\n");
-    sf_print_ast((sf_ast_node *)compilation->ast);
+    sf_ast_print((sf_ast_node *)compilation->ast);
 
     printf("\n[IR (Original)]:\n\n");
     sf_ir_print(&compilation->ir);

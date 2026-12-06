@@ -85,8 +85,9 @@ static sf_ast_node *parse_binary(sf_parser *p, size_t level) {
             return NULL;
         }
 
-        left =
-            (sf_ast_node *)sf_new_binary_node(p->arena, left, right, op, op_token->span);
+        left = (sf_ast_node *)sf_ast_node_new_binary(
+            p->arena, left, right, op, op_token->span
+        );
 
         if (left == NULL) {
             return NULL;
@@ -118,7 +119,7 @@ static sf_ast_node *parse_cast(sf_parser *p) {
             return NULL;
         }
 
-        expr = (sf_ast_node *)sf_new_cast_node(p->arena, expr, target_type, as_span);
+        expr = (sf_ast_node *)sf_ast_node_new_cast(p->arena, expr, target_type, as_span);
 
         if (expr == NULL) {
             return NULL;
@@ -144,7 +145,7 @@ static sf_ast_node *parse_unary(sf_parser *p) {
         return NULL;
     }
 
-    return (sf_ast_node *)sf_new_unary_node(p->arena, operand, op, token->span);
+    return (sf_ast_node *)sf_ast_node_new_unary(p->arena, operand, op, token->span);
 }
 
 static sf_ast_node *parse_postfix(sf_parser *p) {
@@ -163,7 +164,8 @@ static sf_ast_node *parse_postfix(sf_parser *p) {
             return NULL;
         }
 
-        operand = (sf_ast_node *)sf_new_unary_node(p->arena, operand, op, op_token->span);
+        operand =
+            (sf_ast_node *)sf_ast_node_new_unary(p->arena, operand, op, op_token->span);
 
         if (operand == NULL) {
             return NULL;
@@ -177,7 +179,7 @@ static sf_ast_node *parse_call(sf_parser *p, sf_ast_node_identifier *callee) {
     sf_parser_advance(p);
 
     sf_ast_node_func_call *call_node =
-        sf_new_func_call_node(p->arena, (sf_ast_node *)callee, callee->base.span);
+        sf_ast_node_new_func_call(p->arena, (sf_ast_node *)callee, callee->base.span);
     if (call_node == NULL) {
         return NULL;
     }
@@ -189,7 +191,7 @@ static sf_ast_node *parse_call(sf_parser *p, sf_ast_node_identifier *callee) {
                 return NULL;
             }
 
-            sf_call_add_argument(p->arena, call_node, arg);
+            sf_ast_node_func_call_add_argument(p->arena, call_node, arg);
 
             if (!sf_parser_match(p, SF_TOKEN_TYPE_COMMA)) {
                 break;
@@ -227,14 +229,14 @@ static sf_ast_node *parse_primary(sf_parser *p) {
         token->type == SF_TOKEN_TYPE_KW_TRUE || token->type == SF_TOKEN_TYPE_KW_FALSE) {
         sf_parser_advance(p);
 
-        return (sf_ast_node *)sf_new_literal_node(
+        return (sf_ast_node *)sf_ast_node_new_literal(
             p->arena, token->value, token->type, token->span
         );
     }
 
     if (token->type == SF_TOKEN_TYPE_IDENTIFIER ||
         token->type == SF_TOKEN_TYPE_COLON_COLON) {
-        sf_ast_node_identifier *id = sf_new_identifier_node(p->arena, token->span);
+        sf_ast_node_identifier *id = sf_ast_node_new_identifier(p->arena, token->span);
 
         if (id == NULL || !sf_parser_parse_path(p, &id->path)) {
             sf_parser_recover_expression(p);

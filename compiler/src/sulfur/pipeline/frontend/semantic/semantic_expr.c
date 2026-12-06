@@ -687,7 +687,8 @@ static bool analyze_func_call(sf_semantic *s, sf_ast_node_func_call *call) {
             has_param && arg->resolved != SF_TYPE_KIND_UNRESOLVED &&
             arg->resolved != expected
         ) {
-            sf_ast_node_cast *cast = sf_new_cast_node(s->arena, arg, expected, arg->span);
+            sf_ast_node_cast *cast =
+                sf_ast_node_new_cast(s->arena, arg, expected, arg->span);
 
             cast->base.resolved = expected;
             call->arguments[i] = (sf_ast_node *)cast;

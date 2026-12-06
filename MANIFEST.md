@@ -2,7 +2,7 @@
 
 ---
 
-**Sulfur** is a low-level, systems-oriented programming language designed to provide
+**Sulfur** is a mid-level, systems-oriented programming language designed to provide
 performance, safety, and predictability while maintaining practical ergonomics.
 
 ## Why Sulfur Exists

@@ -240,14 +240,14 @@ static sf_ast_node *parse_var_decl(
         return NULL;
     }
 
-    return (sf_ast_node *)sf_new_var_decl_node(
+    return (sf_ast_node *)sf_ast_node_new_var_decl(
         p->arena, name_token->value, type, value, qualifiers, attr, name_token->span
     );
 }
 
 static sf_ast_node *parse_var_assign(sf_parser *p) {
     sf_ast_node_var_assign *assign =
-        sf_new_var_assign_node(p->arena, NULL, sf_parser_peek(p)->span);
+        sf_ast_node_new_var_assign(p->arena, NULL, sf_parser_peek(p)->span);
 
     if (assign == NULL || !sf_parser_parse_path(p, &assign->path)) {
         sf_parser_recover_statement(p);
@@ -278,7 +278,7 @@ static sf_ast_node *parse_var_assign(sf_parser *p) {
             return NULL;
         }
 
-        value = (sf_ast_node *)sf_new_binary_node(
+        value = (sf_ast_node *)sf_ast_node_new_binary(
             p->arena, (sf_ast_node *)lhs, rhs, op, op_token->span
         );
 
@@ -329,7 +329,7 @@ static sf_ast_node *parse_if(sf_parser *p) {
         }
     }
 
-    return (sf_ast_node *)sf_new_if_node(
+    return (sf_ast_node *)sf_ast_node_new_if(
         p->arena, condition, branch_then, branch_else, token->span
     );
 }
@@ -351,7 +351,9 @@ static sf_ast_node *parse_while(sf_parser *p) {
         return NULL;
     }
 
-    return (sf_ast_node *)sf_new_while_node(p->arena, condition, branch_do, token->span);
+    return (sf_ast_node *)sf_ast_node_new_while(
+        p->arena, condition, branch_do, token->span
+    );
 }
 
 static sf_ast_node *parse_func_decl(
@@ -367,7 +369,7 @@ static sf_ast_node *parse_func_decl(
         return NULL;
     }
 
-    sf_ast_node_func_decl *func = sf_new_func_decl_node(
+    sf_ast_node_func_decl *func = sf_ast_node_new_func_decl(
         p->arena, name_token->value, SF_TYPE_KIND_UNRESOLVED, qualifiers, attr,
         fn_token->span
     );
@@ -418,7 +420,7 @@ static sf_ast_node *parse_func_decl(
                 .id = 0
             };
 
-            sf_function_add_parameter(p->arena, func, param);
+            sf_ast_node_func_decl_add_parameter(p->arena, func, param);
 
             if (!sf_parser_match(p, SF_TOKEN_TYPE_COMMA)) {
                 break;
@@ -494,11 +496,11 @@ static sf_ast_node *parse_return(sf_parser *p) {
         return NULL;
     }
 
-    return (sf_ast_node *)sf_new_return_node(p->arena, value, token->span);
+    return (sf_ast_node *)sf_ast_node_new_return(p->arena, value, token->span);
 }
 
 static sf_ast_node *parse_block(sf_parser *p) {
-    sf_ast_node_block *block = sf_new_block_node(p->arena, sf_parser_peek(p)->span);
+    sf_ast_node_block *block = sf_ast_node_new_block(p->arena, sf_parser_peek(p)->span);
 
     if (block == NULL) {
         return NULL;
@@ -515,7 +517,7 @@ static sf_ast_node *parse_block(sf_parser *p) {
         sf_ast_node *stmt = sf_parser_parse_statement(p);
 
         if (stmt != NULL) {
-            sf_block_add_statement(p->arena, block, stmt);
+            sf_ast_node_block_add_statement(p->arena, block, stmt);
         } else if (p->current == start) {
             sf_parser_advance(p);
         }
@@ -550,7 +552,7 @@ static sf_ast_node *parse_namespace(sf_parser *p) {
         return NULL;
     }
 
-    sf_ast_node_namespace *ns = sf_new_namespace_node(p->arena, token_seg->span);
+    sf_ast_node_namespace *ns = sf_ast_node_new_namespace(p->arena, token_seg->span);
 
     if (ns == NULL) {
         return NULL;
@@ -597,7 +599,7 @@ static sf_ast_node *parse_namespace(sf_parser *p) {
         }
 
         if (item != NULL) {
-            sf_namespace_add_item(p->arena, ns, item);
+            sf_ast_node_namespace_add_item(p->arena, ns, item);
         } else if (p->current == start) {
             sf_parser_advance(p);
         }
@@ -770,7 +772,7 @@ static sf_ast_node *parse_import(sf_parser *p) {
 
     memcpy(path + path_len, extension, extension_len + 1);
 
-    return (sf_ast_node *)sf_new_import_node(p->arena, path, token_import->span);
+    return (sf_ast_node *)sf_ast_node_new_import(p->arena, path, token_import->span);
 }
 
 static void report_repeated_qual(const sf_parser *p, sf_token token) {
@@ -810,7 +812,7 @@ static void skip_invalid_import(sf_parser *p) {
 static sf_ast_node_identifier *clone_path_identifier(
     sf_parser *p, const sf_ast_node_var_assign *assign
 ) {
-    sf_ast_node_identifier *id = sf_new_identifier_node(p->arena, assign->base.span);
+    sf_ast_node_identifier *id = sf_ast_node_new_identifier(p->arena, assign->base.span);
 
     if (id == NULL) {
         return NULL;

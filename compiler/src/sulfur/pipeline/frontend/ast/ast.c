@@ -9,10 +9,8 @@
 #include "sulfur/io/log.h"
 #include "sulfur/shared/arena.h"
 #include "sulfur/shared/operation.h"
-#include "sulfur/shared/string.h"
 #include "sulfur/shared/type.h"
 
-static char *copy_string(sf_arena *arena, const char *str);
 static void *new_node(sf_arena *arena, size_t size, sf_ast_node_type type, sf_span span);
 
 static void print_indent(size_t indent);
@@ -36,11 +34,11 @@ static void print_return_node(const sf_ast_node_return *node, size_t indent);
 static void print_import_node(const sf_ast_node_import *node, size_t indent);
 static void print_namespace_node(const sf_ast_node_namespace *node, size_t indent);
 
-void sf_print_ast(const sf_ast_node *root) {
+void sf_ast_print(const sf_ast_node *root) {
     print_node(root, 0);
 }
 
-void sf_program_add_statement(
+void sf_ast_node_program_add_statement(
     sf_arena *arena, sf_ast_node_program *program, sf_ast_node *stmt
 ) {
     sf_ast_node **statements = sf_arena_grow_one(
@@ -56,7 +54,7 @@ void sf_program_add_statement(
     program->statements[program->statement_count++] = stmt;
 }
 
-void sf_program_add_import(
+void sf_ast_node_program_add_import(
     sf_arena *arena, sf_ast_node_program *program, sf_ast_node_import *import
 ) {
     sf_ast_node_import **imports = sf_arena_grow_one(
@@ -72,7 +70,7 @@ void sf_program_add_import(
     program->imports[program->import_count++] = import;
 }
 
-void sf_block_add_statement(
+void sf_ast_node_block_add_statement(
     sf_arena *arena, sf_ast_node_block *block, sf_ast_node *stmt
 ) {
     sf_ast_node **statements = sf_arena_grow_one(
@@ -88,7 +86,7 @@ void sf_block_add_statement(
     block->statements[block->statement_count++] = stmt;
 }
 
-void sf_function_add_parameter(
+void sf_ast_node_func_decl_add_parameter(
     sf_arena *arena, sf_ast_node_func_decl *function, sf_parameter param
 ) {
     sf_parameter *parameters = sf_arena_grow_one(
@@ -104,7 +102,7 @@ void sf_function_add_parameter(
     function->parameters[function->parameter_count++] = param;
 }
 
-void sf_call_add_argument(
+void sf_ast_node_func_call_add_argument(
     sf_arena *arena, sf_ast_node_func_call *call, sf_ast_node *argument
 ) {
     sf_ast_node **arguments = sf_arena_grow_one(
@@ -120,7 +118,7 @@ void sf_call_add_argument(
     call->arguments[call->argument_count++] = argument;
 }
 
-void sf_namespace_add_item(
+void sf_ast_node_namespace_add_item(
     sf_arena *arena, sf_ast_node_namespace *ns, sf_ast_node *item
 ) {
     sf_ast_node **items = sf_arena_grow_one(
@@ -135,40 +133,17 @@ void sf_namespace_add_item(
     ns->items[ns->item_count++] = item;
 }
 
-bool sf_path_add_segment(sf_arena *arena, sf_path *path, const char *name, sf_span span) {
-    char *name_copy = copy_string(arena, name);
-
-    if (name_copy == NULL) {
-        return false;
-    }
-
-    sf_path_segment *segments = sf_arena_grow_one(
-        arena, path->segments, path->segment_count, &path->segment_capacity,
-        sizeof(sf_path_segment)
-    );
-
-    if (segments == NULL) {
-        return false;
-    }
-
-    path->segments = segments;
-    path->segments[path->segment_count++] =
-        (sf_path_segment){.name = name_copy, .span = span};
-
-    return true;
-}
-
-sf_ast_node_program *sf_new_program_node(sf_arena *arena) {
+sf_ast_node_program *sf_ast_node_new_program(sf_arena *arena) {
     return new_node(
         arena, sizeof(sf_ast_node_program), SF_AST_NODE_TYPE_PROGRAM, (sf_span){0}
     );
 }
 
-sf_ast_node_block *sf_new_block_node(sf_arena *arena, sf_span span) {
+sf_ast_node_block *sf_ast_node_new_block(sf_arena *arena, sf_span span) {
     return new_node(arena, sizeof(sf_ast_node_block), SF_AST_NODE_TYPE_BLOCK, span);
 }
 
-sf_ast_node_literal *sf_new_literal_node(
+sf_ast_node_literal *sf_ast_node_new_literal(
     sf_arena *arena, const char *value, sf_token_type token_type, sf_span span
 ) {
     sf_ast_node_literal *node =
@@ -179,18 +154,18 @@ sf_ast_node_literal *sf_new_literal_node(
     }
 
     node->token_type = token_type;
-    node->value = copy_string(arena, value);
+    node->value = sf_arena_copy_string(arena, value);
 
     return node->value != NULL ? node : NULL;
 }
 
-sf_ast_node_identifier *sf_new_identifier_node(sf_arena *arena, sf_span span) {
+sf_ast_node_identifier *sf_ast_node_new_identifier(sf_arena *arena, sf_span span) {
     return new_node(
         arena, sizeof(sf_ast_node_identifier), SF_AST_NODE_TYPE_IDENTIFIER, span
     );
 }
 
-sf_ast_node_binary *sf_new_binary_node(
+sf_ast_node_binary *sf_ast_node_new_binary(
     sf_arena *arena, sf_ast_node *left, sf_ast_node *right, sf_operation_type op,
     sf_span span
 ) {
@@ -208,7 +183,7 @@ sf_ast_node_binary *sf_new_binary_node(
     return node;
 }
 
-sf_ast_node_unary *sf_new_unary_node(
+sf_ast_node_unary *sf_ast_node_new_unary(
     sf_arena *arena, sf_ast_node *operand, sf_operation_type op, sf_span span
 ) {
     sf_ast_node_unary *node =
@@ -224,7 +199,7 @@ sf_ast_node_unary *sf_new_unary_node(
     return node;
 }
 
-sf_ast_node_cast *sf_new_cast_node(
+sf_ast_node_cast *sf_ast_node_new_cast(
     sf_arena *arena, sf_ast_node *operand, sf_type_kind target_type, sf_span span
 ) {
     sf_ast_node_cast *node =
@@ -240,7 +215,7 @@ sf_ast_node_cast *sf_new_cast_node(
     return node;
 }
 
-sf_ast_node_var_decl *sf_new_var_decl_node(
+sf_ast_node_var_decl *sf_ast_node_new_var_decl(
     sf_arena *arena, const char *name, sf_type_kind type, sf_ast_node *value,
     sf_qualifiers qualifiers, sf_attributes attributes, sf_span span
 ) {
@@ -251,7 +226,7 @@ sf_ast_node_var_decl *sf_new_var_decl_node(
         return NULL;
     }
 
-    node->name = copy_string(arena, name);
+    node->name = sf_arena_copy_string(arena, name);
     node->var_type = type;
     node->value = value;
     node->qualifiers = qualifiers;
@@ -260,7 +235,7 @@ sf_ast_node_var_decl *sf_new_var_decl_node(
     return node->name != NULL ? node : NULL;
 }
 
-sf_ast_node_var_assign *sf_new_var_assign_node(
+sf_ast_node_var_assign *sf_ast_node_new_var_assign(
     sf_arena *arena, sf_ast_node *value, sf_span span
 ) {
     sf_ast_node_var_assign *node = new_node(
@@ -276,7 +251,7 @@ sf_ast_node_var_assign *sf_new_var_assign_node(
     return node;
 }
 
-sf_ast_node_if *sf_new_if_node(
+sf_ast_node_if *sf_ast_node_new_if(
     sf_arena *arena, sf_ast_node *condition, sf_ast_node *branch_then,
     sf_ast_node *branch_else, sf_span span
 ) {
@@ -294,7 +269,7 @@ sf_ast_node_if *sf_new_if_node(
     return node;
 }
 
-sf_ast_node_while *sf_new_while_node(
+sf_ast_node_while *sf_ast_node_new_while(
     sf_arena *arena, sf_ast_node *condition, sf_ast_node *branch_do, sf_span span
 ) {
     sf_ast_node_while *node =
@@ -310,7 +285,7 @@ sf_ast_node_while *sf_new_while_node(
     return node;
 }
 
-sf_ast_node_func_decl *sf_new_func_decl_node(
+sf_ast_node_func_decl *sf_ast_node_new_func_decl(
     sf_arena *arena, const char *name, sf_type_kind return_type, sf_qualifiers qualifiers,
     sf_attributes attributes, sf_span span
 ) {
@@ -322,7 +297,7 @@ sf_ast_node_func_decl *sf_new_func_decl_node(
     }
 
     node->body = NULL;
-    node->name = copy_string(arena, name);
+    node->name = sf_arena_copy_string(arena, name);
     node->return_type = return_type;
     node->qualifiers = qualifiers;
     node->attributes = attributes;
@@ -331,7 +306,7 @@ sf_ast_node_func_decl *sf_new_func_decl_node(
     return node->name != NULL ? node : NULL;
 }
 
-sf_ast_node_func_call *sf_new_func_call_node(
+sf_ast_node_func_call *sf_ast_node_new_func_call(
     sf_arena *arena, sf_ast_node *callee, sf_span span
 ) {
     sf_ast_node_func_call *node =
@@ -347,7 +322,7 @@ sf_ast_node_func_call *sf_new_func_call_node(
     return node;
 }
 
-sf_ast_node_return *sf_new_return_node(
+sf_ast_node_return *sf_ast_node_new_return(
     sf_arena *arena, sf_ast_node *value, sf_span span
 ) {
     sf_ast_node_return *node =
@@ -362,7 +337,9 @@ sf_ast_node_return *sf_new_return_node(
     return node;
 }
 
-sf_ast_node_import *sf_new_import_node(sf_arena *arena, const char *path, sf_span span) {
+sf_ast_node_import *sf_ast_node_new_import(
+    sf_arena *arena, const char *path, sf_span span
+) {
     sf_ast_node_import *node =
         new_node(arena, sizeof(sf_ast_node_import), SF_AST_NODE_TYPE_IMPORT, span);
 
@@ -370,14 +347,14 @@ sf_ast_node_import *sf_new_import_node(sf_arena *arena, const char *path, sf_spa
         return NULL;
     }
 
-    node->path = copy_string(arena, path);
+    node->path = sf_arena_copy_string(arena, path);
     node->module_index = 0;
     node->resolved = false;
 
     return node;
 }
 
-sf_ast_node_namespace *sf_new_namespace_node(sf_arena *arena, sf_span span) {
+sf_ast_node_namespace *sf_ast_node_new_namespace(sf_arena *arena, sf_span span) {
     sf_ast_node_namespace *node =
         new_node(arena, sizeof(sf_ast_node_namespace), SF_AST_NODE_TYPE_NAMESPACE, span);
 
@@ -662,16 +639,6 @@ static void *new_node(sf_arena *arena, size_t size, sf_ast_node_type type, sf_sp
     node->span = span;
 
     return node;
-}
-
-static char *copy_string(sf_arena *arena, const char *str) {
-    char *copy = sf_string_dup_arena(arena, str);
-
-    if (copy == NULL) {
-        sf_log_out_of_memory("N/A");
-    }
-
-    return copy;
 }
 
 static void print_path(const sf_path *path) {
