@@ -81,6 +81,9 @@ static const sf_token_spelling k_keywords[] = {
     {SF_TOKEN_TYPE_KW_U32,       "u32"      },
     {SF_TOKEN_TYPE_KW_U64,       "u64"      },
 
+    {SF_TOKEN_TYPE_KW_F32,       "f32"      },
+    {SF_TOKEN_TYPE_KW_F64,       "f64"      },
+
     {SF_TOKEN_TYPE_KW_BOOL,      "bool"     },
     {SF_TOKEN_TYPE_KW_VOID,      "void"     },
 
@@ -190,8 +193,8 @@ const char *sf_lexer_token_type_name(sf_token_type type) {
         case SF_TOKEN_TYPE_IDENTIFIER: {
             return "an identifier";
         }
-        case SF_TOKEN_TYPE_INTEGER: {
-            return "an integer";
+        case SF_TOKEN_TYPE_LIT_INTEGER: {
+            return "an integer literal";
         }
         case SF_TOKEN_TYPE_EOF: {
             return "end of file";
@@ -364,9 +367,10 @@ static int digit_value(char c, int base) {
 static sf_token read_number(sf_lexer *lx) {
     size_t start = lx->pos;
     sf_span span = lexer_span_here(lx);
-    sf_token tk = make_token(SF_TOKEN_TYPE_INTEGER, span);
+    sf_token tk = make_token(SF_TOKEN_TYPE_LIT_INTEGER, span);
 
     int base = 10;
+    bool is_float = false;
 
     if (lexer_current(lx) == '0') {
         char next = lexer_next(lx);
@@ -388,11 +392,6 @@ static sf_token read_number(sf_lexer *lx) {
     while (lexer_current(lx) != '\0') {
         char c = lexer_current(lx);
 
-        if (c == '_') {
-            lexer_advance(lx, 1);
-            continue;
-        }
-
         int digit = digit_value(c, base);
 
         if (digit < 0) {
@@ -405,14 +404,47 @@ static sf_token read_number(sf_lexer *lx) {
         lexer_advance(lx, 1);
     }
 
+    if (base == 10 && lexer_current(lx) == '.') {
+        is_float = true;
+        lexer_advance(lx, 1);
+
+        bool has_decimal_digit = false;
+
+        while (lexer_current(lx) != '\0') {
+            char c = lexer_current(lx);
+
+            int digit = digit_value(c, 10);
+
+            if (digit < 0) {
+                break;
+            }
+
+            has_decimal_digit = true;
+            lexer_advance(lx, 1);
+        }
+
+        if (!has_decimal_digit) {
+            return make_token(SF_TOKEN_TYPE_UNDEFINED, span);
+        }
+    }
+
     if (!has_digit || is_ident_char(lexer_current(lx))) {
         return make_token(SF_TOKEN_TYPE_UNDEFINED, span);
     }
 
     size_t len = lx->pos - start;
 
-    snprintf(tk.value, SF_TOKEN_VALUE_SIZE, "%llu", value);
-    tk.span.len = (uint8_t)(len > UINT8_MAX ? UINT8_MAX : len);
+    if (is_float) {
+        tk.type = SF_TOKEN_TYPE_LIT_FLOAT;
+        size_t copy_len = len < SF_TOKEN_VALUE_SIZE - 1 ? len : SF_TOKEN_VALUE_SIZE - 1;
+
+        memcpy(tk.value, lx->input + start, copy_len);
+        tk.value[copy_len] = '\0';
+    } else {
+        snprintf(tk.value, SF_TOKEN_VALUE_SIZE, "%llu", value);
+    }
+
+    tk.span.len = len;
 
     return tk;
 }
@@ -462,7 +494,7 @@ static sf_token read_char(sf_lexer *lx) {
 
     size_t start_pos = lx->pos;
 
-    lexer_advance(lx, 1); // Opening quote
+    lexer_advance(lx, 1);
 
     char c = lexer_current(lx);
 

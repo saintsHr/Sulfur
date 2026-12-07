@@ -176,7 +176,7 @@ static bool literal_magnitude(const sf_ast_node *node, uint64_t *out_value) {
 
     const sf_ast_node_literal *lit = (const sf_ast_node_literal *)node;
 
-    if (lit->token_type != SF_TOKEN_TYPE_INTEGER) {
+    if (lit->token_type != SF_TOKEN_TYPE_LIT_INTEGER) {
         return false;
     }
 
@@ -561,7 +561,7 @@ static bool check_signed_overflow(
         "The expression overflows at compile time; use a wider type or "
         "restructure the expression.",
         filename, SF_LOG_CODE_SEMANTIC_LITERAL_OVERFLOW, node->span,
-        SF_LOG_SEVERITY_ERROR, (long long)value, sf_type_kind_name(resolved)
+        SF_LOG_SEVERITY_ERROR, (long long)value, sf_type_kind_name[resolved]
     );
 
     return false;
@@ -614,7 +614,7 @@ static bool check_unsigned_overflow(
         "The expression overflows at compile time; use a wider type or "
         "Restructure the expression.",
         filename, SF_LOG_CODE_SEMANTIC_LITERAL_OVERFLOW, node->span,
-        SF_LOG_SEVERITY_ERROR, (unsigned long long)value, sf_type_kind_name(resolved)
+        SF_LOG_SEVERITY_ERROR, (unsigned long long)value, sf_type_kind_name[resolved]
     );
 
     return false;

@@ -169,7 +169,7 @@ static bool analyze_logical(
             "Type Mismatch", "Cannot perform a logical operation between '%s' and '%s'.",
             "Only use bool type literals/identifiers on logical operations.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(ltype), sf_type_kind_name(rtype)
+            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
         );
 
         return false;
@@ -200,7 +200,7 @@ static bool analyze_shift(sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind 
             "Shift amount '%lld' is out of range for type '%s' (width %lld).",
             "Use a shift amount between 0 and the type's bit width minus one.",
             s->filename, SF_LOG_CODE_SEMANTIC_LITERAL_OVERFLOW, bin->base.span,
-            SF_LOG_SEVERITY_ERROR, (long long)shift_amount, sf_type_kind_name(ltype),
+            SF_LOG_SEVERITY_ERROR, (long long)shift_amount, sf_type_kind_name[ltype],
             (long long)width
         );
 
@@ -218,7 +218,7 @@ static bool analyze_relational(
             "Type Mismatch", "Cannot compare '%s' and '%s'.",
             "Cast one of the operands to match the other's type.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(ltype), sf_type_kind_name(rtype)
+            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
         );
 
         return false;
@@ -229,7 +229,7 @@ static bool analyze_relational(
             "Type Mismatch", "Cannot compare '%s' and '%s' due to differing widths.",
             "Cast one of the operands to match the other's width.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(ltype), sf_type_kind_name(rtype)
+            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
         );
 
         return false;
@@ -250,7 +250,7 @@ static bool analyze_arithmetic(
             "Type Mismatch", "Cannot mix '%s' and '%s' in the same expression.",
             "Cast one of the operands to match the other's type.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(ltype), sf_type_kind_name(rtype)
+            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
         );
 
         return false;
@@ -261,7 +261,7 @@ static bool analyze_arithmetic(
             "Invalid Operand", "Operator '%s' requires integer operands, got '%s'.",
             "Use a integer operands instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_operation_name(bin->op), sf_type_kind_name(ltype)
+            sf_operation_name(bin->op), sf_type_kind_name[ltype]
         );
 
         return false;
@@ -312,7 +312,7 @@ static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind e
     sf_ast_node *operand = un->operand;
 
     if (operand->type == SF_AST_NODE_TYPE_LITERAL &&
-        ((sf_ast_node_literal *)operand)->token_type == SF_TOKEN_TYPE_INTEGER) {
+        ((sf_ast_node_literal *)operand)->token_type == SF_TOKEN_TYPE_LIT_INTEGER) {
         return analyze_negated_literal(s, un, expected);
     }
 
@@ -337,7 +337,7 @@ static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind e
             "Invalid Operand", "Operator '-' requires a integer operand, got '%s'.",
             "Use a integer operand instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(child_type)
+            sf_type_kind_name[child_type]
         );
 
         return false;
@@ -362,7 +362,7 @@ static bool analyze_negated_literal(
             "'%s'.",
             "Use a signed type, or remove the negation.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(target)
+            sf_type_kind_name[target]
         );
 
         return false;
@@ -381,7 +381,7 @@ static bool analyze_negated_literal(
             "Integer Literal out of Range", "Literal '-%s' does not fit in type '%s'.",
             "Use a wider type, or cast explicitly if truncation is intended.",
             s->filename, SF_LOG_CODE_SEMANTIC_INVALID_LITERAL, un->base.span,
-            SF_LOG_SEVERITY_ERROR, lit->value, sf_type_kind_name(target)
+            SF_LOG_SEVERITY_ERROR, lit->value, sf_type_kind_name[target]
         );
 
         return false;
@@ -407,7 +407,7 @@ static bool analyze_bitwise_not(
             "Invalid Operand", "Operator '~' requires an integer operand, got '%s'.",
             "Use a integer operand instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(child_type)
+            sf_type_kind_name[child_type]
         );
 
         return false;
@@ -443,7 +443,7 @@ static bool analyze_increment(
             "Operator '++'/'--' requires an integer operand, got '%s'.",
             "Use a integer operand instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(child_type)
+            sf_type_kind_name[child_type]
         );
 
         return false;
@@ -476,7 +476,7 @@ static bool analyze_logical_not(sf_semantic *s, sf_ast_node_unary *un) {
             "Invalid Operand", "Operator '!' requires a boolean operand, got '%s'.",
             "Use a boolean operand instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(un->operand->resolved)
+            sf_type_kind_name[un->operand->resolved]
         );
 
         return false;
@@ -505,7 +505,7 @@ static bool analyze_cast(sf_semantic *s, sf_ast_node_cast *cast) {
         sf_log(
             "Useless Cast", "The expression already has type '%s'.", "Remove the cast.",
             s->filename, SF_LOG_CODE_SEMANTIC_USELESS_CAST, cast->base.span,
-            SF_LOG_SEVERITY_WARNING, sf_type_kind_name(to_type)
+            SF_LOG_SEVERITY_WARNING, sf_type_kind_name[to_type]
         );
     }
 
@@ -514,8 +514,8 @@ static bool analyze_cast(sf_semantic *s, sf_ast_node_cast *cast) {
             "Invalid Cast", "Cannot cast '%s' to '%s'.",
             "These types are not compatible for casting.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_EXPLICIT_CAST, cast->base.span,
-            SF_LOG_SEVERITY_ERROR, sf_type_kind_name(from_type),
-            sf_type_kind_name(to_type)
+            SF_LOG_SEVERITY_ERROR, sf_type_kind_name[from_type],
+            sf_type_kind_name[to_type]
         );
 
         return false;
@@ -540,7 +540,7 @@ static bool analyze_literal(
         return true;
     }
 
-    if (lit->token_type != SF_TOKEN_TYPE_INTEGER) {
+    if (lit->token_type != SF_TOKEN_TYPE_LIT_INTEGER) {
         return true;
     }
 
@@ -569,7 +569,7 @@ static bool analyze_literal(
             "Integer Literal out of Range", "Literal '%s' does not fit in type '%s'.",
             "Use a wider type, or cast explicitly if truncation is intended.",
             s->filename, SF_LOG_CODE_SEMANTIC_LITERAL_OVERFLOW, lit->base.span,
-            SF_LOG_SEVERITY_ERROR, lit->value, sf_type_kind_name(target)
+            SF_LOG_SEVERITY_ERROR, lit->value, sf_type_kind_name[target]
         );
 
         return false;
@@ -730,7 +730,7 @@ static bool check_argument_type(
             "Type '%s'.",
             "Make sure the argument matches the parameter type, or cast it.", filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, span, SF_LOG_SEVERITY_ERROR, index + 1,
-            func_name, sf_type_kind_name(param_type), sf_type_kind_name(resolved)
+            func_name, sf_type_kind_name[param_type], sf_type_kind_name[resolved]
         );
 
         return false;
@@ -742,7 +742,7 @@ static bool check_argument_type(
             "Cannot implicitly narrow '%s' to '%s' in argument %zu of '%s'.",
             "Cast the argument explicitly, or change the parameter type.", filename,
             SF_LOG_CODE_SEMANTIC_INVALID_IMPLICIT_CAST, span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(resolved), sf_type_kind_name(param_type), index + 1,
+            sf_type_kind_name[resolved], sf_type_kind_name[param_type], index + 1,
             func_name
         );
 

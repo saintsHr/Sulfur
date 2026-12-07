@@ -389,7 +389,7 @@ static void analyze_if(sf_semantic *semantic, sf_ast_node_if *if_stmt) {
             "'if' condition should always be a boolean expression, found '%s'.",
             "Check for typos and missing operands.", semantic->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, if_stmt->condition->span,
-            SF_LOG_SEVERITY_ERROR, sf_type_kind_name(if_stmt->condition->resolved)
+            SF_LOG_SEVERITY_ERROR, sf_type_kind_name[if_stmt->condition->resolved]
         );
 
         return;
@@ -437,7 +437,7 @@ static void analyze_while(sf_semantic *semantic, sf_ast_node_while *while_stmt) 
             "'%s'.",
             "Check for typos and missing operands.", semantic->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, while_stmt->condition->span,
-            SF_LOG_SEVERITY_ERROR, sf_type_kind_name(while_stmt->condition->resolved)
+            SF_LOG_SEVERITY_ERROR, sf_type_kind_name[while_stmt->condition->resolved]
         );
 
         return;
@@ -566,7 +566,7 @@ static void analyze_func_decl(sf_semantic *semantic, sf_ast_node_func_decl *func
             "Function '%s' does not return a value of type '%s' in all paths.",
             "Check all paths for missing returns.", semantic->filename,
             SF_LOG_CODE_SEMANTIC_MISSING_RETURN, func->base.span, SF_LOG_SEVERITY_ERROR,
-            func->name, sf_type_kind_name(func->return_type)
+            func->name, sf_type_kind_name[func->return_type]
         );
     }
 
@@ -596,7 +596,7 @@ static void analyze_return(sf_semantic *semantic, sf_ast_node_return *ret) {
                 "Return a value of the expected type, or change the "
                 "function's return type to 'void'.",
                 semantic->filename, SF_LOG_CODE_SEMANTIC_NO_VALUE_RETURN, ret->base.span,
-                SF_LOG_SEVERITY_ERROR, func->name, sf_type_kind_name(func->return_type)
+                SF_LOG_SEVERITY_ERROR, func->name, sf_type_kind_name[func->return_type]
             );
         }
 
@@ -615,7 +615,7 @@ static void analyze_return(sf_semantic *semantic, sf_ast_node_return *ret) {
             "Remove the returned value, or give the function a non-void "
             "return type.",
             semantic->filename, SF_LOG_CODE_SEMANTIC_VOID_RETURN_VALUE, ret->base.span,
-            SF_LOG_SEVERITY_ERROR, func->name, sf_type_kind_name(ret->value->resolved)
+            SF_LOG_SEVERITY_ERROR, func->name, sf_type_kind_name[ret->value->resolved]
         );
 
         return;
@@ -728,7 +728,7 @@ static bool check_assignment_type(
             "Make sure the expression type matches the variable type, or cast "
             "it.",
             filename, SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(resolved), sf_type_kind_name(target)
+            sf_type_kind_name[resolved], sf_type_kind_name[target]
         );
 
         return false;
@@ -739,7 +739,7 @@ static bool check_assignment_type(
             "Narrowing Conversion", "Cannot implicitly narrow '%s' to '%s'.",
             "Cast the value explicitly, or use a wider variable type.", filename,
             SF_LOG_CODE_SEMANTIC_INVALID_IMPLICIT_CAST, span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(resolved), sf_type_kind_name(target)
+            sf_type_kind_name[resolved], sf_type_kind_name[target]
         );
 
         return false;
@@ -764,7 +764,7 @@ static bool check_return_type(
             "Make sure the returned expression matches the function's return "
             "type, or cast it.",
             filename, SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, span, SF_LOG_SEVERITY_ERROR,
-            func_name, sf_type_kind_name(target), sf_type_kind_name(resolved)
+            func_name, sf_type_kind_name[target], sf_type_kind_name[resolved]
         );
 
         return false;
@@ -777,7 +777,7 @@ static bool check_return_type(
             "function '%s'.",
             "Cast the value explicitly, or change the function's return type.", filename,
             SF_LOG_CODE_SEMANTIC_INVALID_IMPLICIT_CAST, span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name(resolved), sf_type_kind_name(target), func_name
+            sf_type_kind_name[resolved], sf_type_kind_name[target], func_name
         );
 
         return false;
@@ -843,7 +843,7 @@ static void check_entry_return(sf_semantic *semantic, const sf_symbol_func *entr
             "Invalid Return Type", "The '%s' function must return '%s'.",
             "Change the funtion return type.", semantic->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_RETURN_TYPE, entry->span, SF_LOG_SEVERITY_ERROR,
-            entry->name, sf_type_kind_name(SF_TYPE_KIND_I32)
+            entry->name, sf_type_kind_name[SF_TYPE_KIND_I32]
         );
     }
 }

@@ -140,7 +140,7 @@ void sf_ir_print(const sf_ir_program *program) {
             }
         }
 
-        printf(") %s", sf_type_kind_name(func->return_type));
+        printf(") %s", sf_type_kind_name[func->return_type]);
         if (func->operation_count > 0) {
             printf(":");
         }
@@ -596,15 +596,15 @@ static void print_operand(sf_ir_operand op) {
             break;
         }
         case SF_IR_OPERAND_TYPE_TEMPORARY: {
-            printf("t%zu:%s", op.temporary_id, sf_type_kind_name(op.value_type));
+            printf("t%zu:%s", op.temporary_id, sf_type_kind_name[op.value_type]);
             break;
         }
         case SF_IR_OPERAND_TYPE_VARIABLE: {
-            printf("%s:%s", op.variable_name, sf_type_kind_name(op.value_type));
+            printf("%s:%s", op.variable_name, sf_type_kind_name[op.value_type]);
             break;
         }
         case SF_IR_OPERAND_TYPE_IMMEDIATE: {
-            printf("%s:%s", op.immediate_value, sf_type_kind_name(op.value_type));
+            printf("%s:%s", op.immediate_value, sf_type_kind_name[op.value_type]);
             break;
         }
         case SF_IR_OPERAND_TYPE_LABEL: {

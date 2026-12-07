@@ -1,7 +1,16 @@
 #include "sulfur/shared/type.h"
 
-#include "sulfur/pipeline/midend/ir/ir.h"
-#include "sulfur/shared/operation.h"
+const char *sf_type_kind_name[SF_TYPE_KIND_COUNT] = {
+    [SF_TYPE_KIND_I8] = "i8",     [SF_TYPE_KIND_I16] = "i16",
+    [SF_TYPE_KIND_I32] = "i32",   [SF_TYPE_KIND_I64] = "i64",
+
+    [SF_TYPE_KIND_U8] = "u8",     [SF_TYPE_KIND_U16] = "u16",
+    [SF_TYPE_KIND_U32] = "u32",   [SF_TYPE_KIND_U64] = "u64",
+
+    [SF_TYPE_KIND_F32] = "f32",   [SF_TYPE_KIND_F64] = "f64",
+
+    [SF_TYPE_KIND_BOOL] = "bool", [SF_TYPE_KIND_VOID] = "void",
+};
 
 bool sf_type_kind_unsigned_literal_fits(sf_type_kind type, uint64_t value) {
     switch (type) {
@@ -17,6 +26,7 @@ bool sf_type_kind_unsigned_literal_fits(sf_type_kind type, uint64_t value) {
         case SF_TYPE_KIND_I64: {
             return value <= (uint64_t)INT64_MAX;
         }
+
         case SF_TYPE_KIND_U8: {
             return value <= UINT8_MAX;
         }
@@ -29,6 +39,7 @@ bool sf_type_kind_unsigned_literal_fits(sf_type_kind type, uint64_t value) {
         case SF_TYPE_KIND_U64: {
             return true;
         }
+
         default: {
             return false;
         }
@@ -49,50 +60,9 @@ bool sf_type_kind_signed_literal_fits_negated(sf_type_kind type, uint64_t magnit
         case SF_TYPE_KIND_I64: {
             return magnitude <= (uint64_t)INT64_MAX + 1;
         }
+
         default: {
             return false;
-        }
-    }
-}
-
-const char *sf_type_kind_name(sf_type_kind type) {
-    switch (type) {
-        case SF_TYPE_KIND_I8: {
-            return "i8";
-        }
-        case SF_TYPE_KIND_I16: {
-            return "i16";
-        }
-        case SF_TYPE_KIND_I32: {
-            return "i32";
-        }
-        case SF_TYPE_KIND_I64: {
-            return "i64";
-        }
-
-        case SF_TYPE_KIND_U8: {
-            return "u8";
-        }
-        case SF_TYPE_KIND_U16: {
-            return "u16";
-        }
-        case SF_TYPE_KIND_U32: {
-            return "u32";
-        }
-        case SF_TYPE_KIND_U64: {
-            return "u64";
-        }
-
-        case SF_TYPE_KIND_BOOL: {
-            return "bool";
-        }
-
-        case SF_TYPE_KIND_VOID: {
-            return "void";
-        }
-
-        default: {
-            return "?";
         }
     }
 }
@@ -125,6 +95,10 @@ bool sf_type_kind_is_integer(sf_type_kind type) {
     return sf_type_kind_is_signed(type) || sf_type_kind_is_unsigned(type);
 }
 
+bool sf_type_kind_is_float(sf_type_kind type) {
+    return type == SF_TYPE_KIND_F32 || type == SF_TYPE_KIND_F64;
+}
+
 bool sf_type_kind_is_same_group(sf_type_kind a, sf_type_kind b) {
     if (sf_type_kind_is_unsigned(a) && sf_type_kind_is_unsigned(b)) {
         return true;
@@ -135,6 +109,10 @@ bool sf_type_kind_is_same_group(sf_type_kind a, sf_type_kind b) {
     }
 
     if (a == SF_TYPE_KIND_BOOL && b == SF_TYPE_KIND_BOOL) {
+        return true;
+    }
+
+    if (a == SF_TYPE_KIND_VOID && b == SF_TYPE_KIND_VOID) {
         return true;
     }
 
@@ -164,21 +142,34 @@ uint8_t sf_type_kind_width_bits(sf_type_kind type) {
     switch (type) {
         case SF_TYPE_KIND_I8:
         case SF_TYPE_KIND_U8:
-        case SF_TYPE_KIND_BOOL:
+        case SF_TYPE_KIND_BOOL: {
             return 8;
+        }
+
         case SF_TYPE_KIND_I16:
-        case SF_TYPE_KIND_U16:
+        case SF_TYPE_KIND_U16: {
             return 16;
+        }
+
         case SF_TYPE_KIND_I32:
         case SF_TYPE_KIND_U32:
+        case SF_TYPE_KIND_F32: {
             return 32;
+        }
+
         case SF_TYPE_KIND_I64:
         case SF_TYPE_KIND_U64:
+        case SF_TYPE_KIND_F64: {
             return 64;
-        case SF_TYPE_KIND_VOID:
+        }
+
+        case SF_TYPE_KIND_VOID: {
             return 0;
-        default:
+        }
+
+        default: {
             return 64;
+        }
     }
 }
 
