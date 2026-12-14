@@ -531,8 +531,11 @@ static sf_ir_operand generate_increment(
     sf_arena *arena, sf_ir_context *context, sf_ast_node_unary *un
 ) {
     sf_ir_operand variable = generate_expression(arena, context, un->operand);
-    sf_ir_operand one = new_immediate(un->base.resolved, "1");
     sf_ir_operand updated = new_temporary(context, un->base.resolved);
+
+    sf_ir_operand one = sf_type_kind_is_float(un->base.resolved) ?
+                            new_immediate(un->base.resolved, "1.0") :
+                            new_immediate(un->base.resolved, "1");
 
     bool is_increment = un->op == SF_OPERATION_TYPE_PREFIX_INCREMENT ||
                         un->op == SF_OPERATION_TYPE_POSTFIX_INCREMENT;

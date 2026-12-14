@@ -170,6 +170,13 @@ bool sf_operation_is_logical(sf_operation_type op) {
     return op == SF_OPERATION_TYPE_LOGICAL_AND || op == SF_OPERATION_TYPE_LOGICAL_OR;
 }
 
+bool sf_operation_is_bitwise(sf_operation_type op) {
+    return op == SF_OPERATION_TYPE_BITWISE_LSHIFT ||
+           op == SF_OPERATION_TYPE_BITWISE_RSHIFT ||
+           op == SF_OPERATION_TYPE_BITWISE_AND || op == SF_OPERATION_TYPE_BITWISE_OR ||
+           op == SF_OPERATION_TYPE_BITWISE_XOR || op == SF_OPERATION_TYPE_BITWISE_NOT;
+}
+
 bool sf_operation_is_shift(sf_operation_type op) {
     return op == SF_OPERATION_TYPE_BITWISE_LSHIFT ||
            op == SF_OPERATION_TYPE_BITWISE_RSHIFT;

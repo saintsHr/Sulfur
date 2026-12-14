@@ -140,7 +140,7 @@ char *sf_codegen_run(
         }
     }
 
-    if (codegen.literals.float_literal_count > 0) {
+    if (program->function_count > 0 || codegen.literals.float_literal_count > 0) {
         emitf(&codegen, "\n");
         emitf(&codegen, "section .data\n");
         emitf(&codegen, "\n");
@@ -273,6 +273,41 @@ static void emit_binary(
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
 
+    if (sf_type_kind_is_float(op.operand1.value_type)) {
+        bool is_f32 = size == 4;
+
+        const char *move_instr = is_f32 ? "movss" : "movsd";
+        const char *arith_instr = NULL;
+
+        if (op.opcode == SF_IR_OPCODE_ADD) {
+            arith_instr = is_f32 ? "addss" : "addsd";
+        } else if (op.opcode == SF_IR_OPCODE_SUB) {
+            arith_instr = is_f32 ? "subss" : "subsd";
+        } else {
+            return;
+        }
+
+        const char *reg = sf_register_string[sf_register_from_size(size, true)];
+
+        if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
+            size_t literal_id = sf_codegen_literal_new_float(
+                &codegen->literals, op.operand3.value_type, op.operand3.immediate_value
+            );
+
+            if (literal_id == SIZE_MAX) {
+                return;
+            }
+
+            snprintf(src2_fmt, sizeof(src2_fmt), "[rel fl_%zu]", literal_id);
+        }
+
+        emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
+        emitf(codegen, "\t%s %s, %s\n", arith_instr, reg, src2_fmt);
+        emitf(codegen, "\t%s %s, %s\n", move_instr, dst_fmt, reg);
+
+        return;
+    }
+
     load_large_immediate(codegen, op.operand3, size, src2_fmt, sizeof(src2_fmt));
 
     bool src2_in_memory = op.operand3.type == SF_IR_OPERAND_TYPE_VARIABLE ||
@@ -298,6 +333,33 @@ static void emit_mult(sf_codegen *codegen, sf_ir_operation op, const sf_stack_ma
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+
+    if (sf_type_kind_is_float(op.operand1.value_type)) {
+        bool is_f32 = size == 4;
+
+        const char *move_instr = is_f32 ? "movss" : "movsd";
+        const char *mul_instr = is_f32 ? "mulss" : "mulsd";
+
+        const char *reg = sf_register_string[sf_register_from_size(size, true)];
+
+        if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
+            size_t id = sf_codegen_literal_new_float(
+                &codegen->literals, op.operand3.value_type, op.operand3.immediate_value
+            );
+
+            if (id == SIZE_MAX) {
+                return;
+            }
+
+            snprintf(src2_fmt, sizeof(src2_fmt), "[rel fl_%zu]", id);
+        }
+
+        emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
+        emitf(codegen, "\t%s %s, %s\n", mul_instr, reg, src2_fmt);
+        emitf(codegen, "\t%s %s, %s\n", move_instr, dst_fmt, reg);
+
+        return;
+    }
 
     if (size == 1) {
         const char *mul_instr =
@@ -333,6 +395,34 @@ static void emit_div(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+
+    if (sf_type_kind_is_float(op.operand1.value_type)) {
+        bool is_f32 = size == 4;
+
+        const char *move_instr = is_f32 ? "movss" : "movsd";
+        const char *div_instr = is_f32 ? "divss" : "divsd";
+
+        const char *reg = sf_register_string[sf_register_from_size(size, true)];
+
+        if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
+            size_t id = sf_codegen_literal_new_float(
+                &codegen->literals, op.operand3.value_type, op.operand3.immediate_value
+            );
+
+            if (id == SIZE_MAX) {
+                return;
+            }
+
+            snprintf(src2_fmt, sizeof(src2_fmt), "[rel fl_%zu]", id);
+        }
+
+        emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
+        emitf(codegen, "\t%s %s, %s\n", div_instr, reg, src2_fmt);
+        emitf(codegen, "\t%s %s, %s\n", move_instr, dst_fmt, reg);
+
+        return;
+    }
+
     bool is_signed = sf_type_kind_is_signed(op.operand1.value_type);
     const char *div_instr = is_signed ? "idiv" : "div";
 
@@ -384,12 +474,25 @@ static void emit_neg(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map
     format_operand(src1_fmt, sizeof(src1_fmt), op.operand2, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
-    if (strcmp(dst_fmt, src1_fmt) == 0) {
-        emitf(codegen, "\tneg %s\n", dst_fmt);
+    uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+
+    if (sf_type_kind_is_float(op.operand1.value_type)) {
+        bool is_f32 = size == 4;
+
+        const char *move_instr = is_f32 ? "movss" : "movsd";
+        const char *xor_instr = is_f32 ? "xorps" : "xorpd";
+
+        const char *reg = sf_register_string[sf_register_from_size(size, true)];
+
+        emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
+        emitf(
+            codegen, "\t%s %s, [rel fl_sign_%s]\n", xor_instr, reg, is_f32 ? "f32" : "f64"
+        );
+        emitf(codegen, "\t%s %s, %s\n", move_instr, dst_fmt, reg);
+
         return;
     }
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
     const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
     emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
@@ -914,29 +1017,36 @@ cleanup:
 static void emit_float_literals(sf_codegen *codegen) {
     sf_codegen_literal_list *list = &codegen->literals;
 
-    if (list->float_literal_count == 0) {
-        return;
-    }
+    if (list->float_literal_count > 0) {
+        for (size_t i = 0; i < list->float_literal_count; i++) {
+            sf_codegen_literal_float *literal = &list->float_literals[i];
 
-    for (size_t i = 0; i < list->float_literal_count; i++) {
-        sf_codegen_literal_float *literal = &list->float_literals[i];
+            const char *directive = "";
 
-        const char *directive = "";
+            switch (literal->type) {
+                case SF_TYPE_KIND_F32:
+                    directive = "dd";
+                    break;
 
-        switch (literal->type) {
-            case SF_TYPE_KIND_F32:
-                directive = "dd";
-                break;
-            case SF_TYPE_KIND_F64:
-                directive = "dq";
-                break;
+                case SF_TYPE_KIND_F64:
+                    directive = "dq";
+                    break;
 
-            default:
-                break;
+                default:
+                    break;
+            }
+
+            emitf(codegen, "\tfl_%zu: %s %s\n", literal->id, directive, literal->value);
         }
-
-        emitf(codegen, "\tfl_%zu: %s %s\n", literal->id, directive, literal->value);
     }
+
+    emitf(codegen, "\n");
+    emitf(codegen, "\talign 16\n");
+    emitf(codegen, "\tfl_sign_f32: dd 0x80000000, 0, 0, 0\n");
+
+    emitf(codegen, "\n");
+    emitf(codegen, "\talign 16\n");
+    emitf(codegen, "\tfl_sign_f64: dq 0x8000000000000000, 0\n");
 }
 
 static void emit_stack_arg(

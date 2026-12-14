@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -10,7 +11,8 @@
 #include "sulfur/shared/operation.h"
 #include "sulfur/shared/type.h"
 
-static bool literal_magnitude(const sf_ast_node *node, uint64_t *out_value);
+static bool literal_magnitude_int(const sf_ast_node *node, uint64_t *out_value);
+static bool literal_magnitude_float(const sf_ast_node *node, double *out_value);
 
 static bool eval_uint_binary(
     sf_operation_type op, uint64_t l, uint64_t r, uint64_t *out_value
@@ -18,6 +20,12 @@ static bool eval_uint_binary(
 static bool eval_int_binary(
     sf_operation_type op, int64_t l, int64_t r, int64_t *out_value
 );
+static bool eval_float_binary(
+    sf_operation_type op, double l, double r, double *out_value
+);
+
+static bool eval_float_unary(const sf_ast_node_unary *un, double *out_value);
+
 static bool eval_int_negate(const sf_ast_node_unary *un, int64_t *out_value);
 static bool eval_bool_binary(sf_ast_node_binary *bin, bool *out_value);
 static bool eval_relational(sf_ast_node_binary *bin, bool *out_value);
@@ -35,7 +43,7 @@ static bool check_unsigned_overflow(
 
 bool sf_semantic_const_eval_uint(sf_ast_node *node, uint64_t *out_value) {
     if (node->type == SF_AST_NODE_TYPE_LITERAL) {
-        return literal_magnitude(node, out_value);
+        return literal_magnitude_int(node, out_value);
     }
 
     if (node->type != SF_AST_NODE_TYPE_BINARY) {
@@ -60,7 +68,7 @@ bool sf_semantic_const_eval_int(sf_ast_node *node, int64_t *out_value) {
     if (node->type == SF_AST_NODE_TYPE_LITERAL) {
         uint64_t magnitude;
 
-        if (!literal_magnitude(node, &magnitude)) {
+        if (!literal_magnitude_int(node, &magnitude)) {
             return false;
         }
 
@@ -92,6 +100,40 @@ bool sf_semantic_const_eval_int(sf_ast_node *node, int64_t *out_value) {
     }
 
     return eval_int_binary(bin->op, l, r, out_value);
+}
+
+bool sf_semantic_const_eval_float(sf_ast_node *node, double *out_value) {
+    if (node->type == SF_AST_NODE_TYPE_LITERAL) {
+        double magnitude;
+
+        if (!literal_magnitude_float(node, &magnitude)) {
+            return false;
+        }
+
+        *out_value = magnitude;
+        return true;
+    }
+
+    if (node->type == SF_AST_NODE_TYPE_UNARY) {
+        return eval_float_unary((const sf_ast_node_unary *)node, out_value);
+    }
+
+    if (node->type != SF_AST_NODE_TYPE_BINARY) {
+        return false;
+    }
+
+    sf_ast_node_binary *bin = (sf_ast_node_binary *)node;
+    double l, r;
+
+    if (!sf_semantic_const_eval_float(bin->left, &l)) {
+        return false;
+    }
+
+    if (!sf_semantic_const_eval_float(bin->right, &r)) {
+        return false;
+    }
+
+    return eval_float_binary(bin->op, l, r, out_value);
 }
 
 bool sf_semantic_const_eval_bool(sf_ast_node *node, bool *out_value) {
@@ -145,7 +187,12 @@ bool sf_semantic_const_check_overflow(
     }
 }
 
-bool sf_semantic_const_is_zero(sf_ast_node *node, bool is_signed) {
+bool sf_semantic_const_is_zero(sf_ast_node *node, bool is_signed, bool is_float) {
+    if (is_float) {
+        double value;
+        return sf_semantic_const_eval_float(node, &value) && value == 0;
+    }
+
     if (is_signed) {
         int64_t value;
         return sf_semantic_const_eval_int(node, &value) && value == 0;
@@ -169,7 +216,7 @@ void sf_semantic_const_warn(sf_semantic *s, sf_ast_node *node, const char *desc)
     );
 }
 
-static bool literal_magnitude(const sf_ast_node *node, uint64_t *out_value) {
+static bool literal_magnitude_int(const sf_ast_node *node, uint64_t *out_value) {
     if (node->type != SF_AST_NODE_TYPE_LITERAL) {
         return false;
     }
@@ -184,6 +231,28 @@ static bool literal_magnitude(const sf_ast_node *node, uint64_t *out_value) {
     uint64_t value = strtoull(lit->value, NULL, 10);
 
     if (errno == ERANGE) {
+        return false;
+    }
+
+    *out_value = value;
+    return true;
+}
+
+static bool literal_magnitude_float(const sf_ast_node *node, double *out_value) {
+    if (node->type != SF_AST_NODE_TYPE_LITERAL) {
+        return false;
+    }
+
+    const sf_ast_node_literal *lit = (const sf_ast_node_literal *)node;
+
+    if (lit->token_type != SF_TOKEN_TYPE_LIT_FLOAT) {
+        return false;
+    }
+
+    errno = 0;
+    double value = strtod(lit->value, NULL);
+
+    if (errno == ERANGE || !isfinite(value)) {
         return false;
     }
 
@@ -345,6 +414,65 @@ static bool eval_int_binary(
     }
 }
 
+static bool eval_float_binary(
+    sf_operation_type op, double l, double r, double *out_value
+) {
+    double result;
+
+    switch (op) {
+        case SF_OPERATION_TYPE_ADD:
+            result = l + r;
+            break;
+
+        case SF_OPERATION_TYPE_SUB:
+            result = l - r;
+            break;
+
+        case SF_OPERATION_TYPE_MUL:
+            result = l * r;
+            break;
+
+        case SF_OPERATION_TYPE_DIV:
+            if (r == 0.0) {
+                return false;
+            }
+
+            result = l / r;
+            break;
+
+        default:
+            return false;
+    }
+
+    if (!isfinite(result)) {
+        return false;
+    }
+
+    *out_value = result;
+    return true;
+}
+
+static bool eval_float_unary(const sf_ast_node_unary *un, double *out_value) {
+    if (un->op != SF_OPERATION_TYPE_NEGATE) {
+        return false;
+    }
+
+    double value;
+
+    if (!sf_semantic_const_eval_float(un->operand, &value)) {
+        return false;
+    }
+
+    value = -value;
+
+    if (!isfinite(value)) {
+        return false;
+    }
+
+    *out_value = value;
+    return true;
+}
+
 static bool eval_int_negate(const sf_ast_node_unary *un, int64_t *out_value) {
     if (un->op != SF_OPERATION_TYPE_NEGATE) {
         return false;
@@ -353,7 +481,7 @@ static bool eval_int_negate(const sf_ast_node_unary *un, int64_t *out_value) {
     if (un->operand->type == SF_AST_NODE_TYPE_LITERAL) {
         uint64_t magnitude;
 
-        if (!literal_magnitude(un->operand, &magnitude)) {
+        if (!literal_magnitude_int(un->operand, &magnitude)) {
             return false;
         }
 
@@ -445,6 +573,47 @@ static bool eval_relational(sf_ast_node_binary *bin, bool *out_value) {
         }
 
         return compare_int(bin->op, l, r, out_value);
+    }
+
+    if (sf_type_kind_is_float(type)) {
+        double l, r;
+
+        if (!sf_semantic_const_eval_float(bin->left, &l)) {
+            return false;
+        }
+
+        if (!sf_semantic_const_eval_float(bin->right, &r)) {
+            return false;
+        }
+
+        switch (bin->op) {
+            case SF_OPERATION_TYPE_RELATIONAL_EQUAL:
+                *out_value = l == r;
+                return true;
+
+            case SF_OPERATION_TYPE_RELATIONAL_NOT_EQUAL:
+                *out_value = l != r;
+                return true;
+
+            case SF_OPERATION_TYPE_RELATIONAL_LESS:
+                *out_value = l < r;
+                return true;
+
+            case SF_OPERATION_TYPE_RELATIONAL_LESS_EQUAL:
+                *out_value = l <= r;
+                return true;
+
+            case SF_OPERATION_TYPE_RELATIONAL_GREATER:
+                *out_value = l > r;
+                return true;
+
+            case SF_OPERATION_TYPE_RELATIONAL_GREATER_EQUAL:
+                *out_value = l >= r;
+                return true;
+
+            default:
+                return false;
+        }
     }
 
     uint64_t l, r;

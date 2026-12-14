@@ -52,6 +52,9 @@ static bool analyze_literal(
 );
 static bool analyze_identifier(sf_semantic *s, sf_ast_node_identifier *id);
 static bool analyze_func_call(sf_semantic *s, sf_ast_node_func_call *call);
+static bool analyze_bitwise(
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+);
 
 static bool check_argument_type(
     sf_type_kind resolved, sf_type_kind param_type, const char *func_name, size_t index,
@@ -93,7 +96,10 @@ static bool analyze_binary(
         operand_expected = SF_TYPE_KIND_BOOL;
     } else if (sf_operation_is_relational(bin->op)) {
         operand_expected = SF_TYPE_KIND_UNRESOLVED;
-    } else if (!sf_type_kind_is_integer(operand_expected)) {
+    } else if (
+        !sf_type_kind_is_integer(operand_expected) &&
+        !sf_type_kind_is_float(operand_expected)
+    ) {
         operand_expected = SF_TYPE_KIND_UNRESOLVED;
     }
 
@@ -110,6 +116,10 @@ static bool analyze_binary(
 
     if (sf_operation_is_logical(bin->op)) {
         return analyze_logical(s, bin, ltype, rtype);
+    }
+
+    if (sf_operation_is_bitwise(bin->op)) {
+        return analyze_bitwise(s, bin, ltype, rtype);
     }
 
     if (sf_operation_is_shift(bin->op)) {
@@ -187,11 +197,34 @@ static bool analyze_logical(
 static bool analyze_shift(sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype) {
     bin->base.resolved = ltype;
 
+    if (!sf_type_kind_is_integer(ltype)) {
+        sf_log(
+            "Invalid Operand",
+            "Shift operator '%s' requires an integer operand, got '%s'.",
+            "Use an integer operand for shift operations.", s->filename,
+            SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
+            sf_operation_name(bin->op), sf_type_kind_name[ltype]
+        );
+
+        return false;
+    }
+
     int64_t width = sf_type_kind_width_bits(ltype);
     int64_t shift_amount;
 
     if (!sf_semantic_const_eval_int(bin->right, &shift_amount)) {
         return true;
+    }
+
+    if (!sf_type_kind_is_integer(bin->right->resolved)) {
+        sf_log(
+            "Invalid Operand", "Shift amount must be an integer, got '%s'.",
+            "Use an integer shift amount.", s->filename,
+            SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
+            sf_type_kind_name[bin->right->resolved]
+        );
+
+        return false;
     }
 
     if (shift_amount < 0 || shift_amount >= width) {
@@ -256,10 +289,10 @@ static bool analyze_arithmetic(
         return false;
     }
 
-    if (!sf_type_kind_is_integer(ltype)) {
+    if (!sf_type_kind_is_integer(ltype) && !sf_type_kind_is_float(ltype)) {
         sf_log(
-            "Invalid Operand", "Operator '%s' requires integer operands, got '%s'.",
-            "Use a integer operands instead.", s->filename,
+            "Invalid Operand", "Operator '%s' requires numeric operands, got '%s'.",
+            "Use a numeric operands instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
             sf_operation_name(bin->op), sf_type_kind_name[ltype]
         );
@@ -271,7 +304,8 @@ static bool analyze_arithmetic(
 
     if (bin->op == SF_OPERATION_TYPE_DIV &&
         sf_semantic_const_is_zero(
-            bin->right, sf_type_kind_is_signed(bin->base.resolved)
+            bin->right, sf_type_kind_is_signed(bin->base.resolved),
+            sf_type_kind_is_float(bin->base.resolved)
         )) {
         sf_log(
             "Division by Zero", "Constant expression divides by zero.",
@@ -318,7 +352,7 @@ static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind e
 
     sf_type_kind pass_down = expected;
 
-    if (!sf_type_kind_is_signed(expected)) {
+    if (!sf_type_kind_is_signed(expected) && !sf_type_kind_is_float(expected)) {
         pass_down = SF_TYPE_KIND_I64;
     }
 
@@ -332,10 +366,11 @@ static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind e
         return false;
     }
 
-    if (!sf_type_kind_is_signed(child_type)) {
+    if (!sf_type_kind_is_signed(child_type) && !sf_type_kind_is_float(child_type)) {
         sf_log(
-            "Invalid Operand", "Operator '-' requires a integer operand, got '%s'.",
-            "Use a integer operand instead.", s->filename,
+            "Invalid Operand",
+            "Operator '-' requires a signed numeric operand, got '%s'.",
+            "Use a signed integer or floating-point operand instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
             sf_type_kind_name[child_type]
         );
@@ -437,11 +472,11 @@ static bool analyze_increment(
 
     sf_type_kind child_type = un->operand->resolved;
 
-    if (!sf_type_kind_is_integer(child_type)) {
+    if (!sf_type_kind_is_integer(child_type) && !sf_type_kind_is_float(child_type)) {
         sf_log(
             "Invalid Operand",
-            "Operator '++'/'--' requires an integer operand, got '%s'.",
-            "Use a integer operand instead.", s->filename,
+            "Operator '++'/'--' requires an numeric operand, got '%s'.",
+            "Use a integer numeric instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
             sf_type_kind_name[child_type]
         );
@@ -759,6 +794,37 @@ static bool check_argument_type(
 
         return false;
     }
+
+    return true;
+}
+
+static bool analyze_bitwise(
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+) {
+    if (!sf_type_kind_is_integer(ltype) || !sf_type_kind_is_integer(rtype)) {
+        sf_log(
+            "Invalid Operand",
+            "Bitwise operator '%s' requires integer operands, got '%s' and '%s'.",
+            "Use integer operands for bitwise operations.", s->filename,
+            SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
+            sf_operation_name(bin->op), sf_type_kind_name[ltype], sf_type_kind_name[rtype]
+        );
+
+        return false;
+    }
+
+    if (!sf_type_kind_is_same_group(ltype, rtype)) {
+        sf_log(
+            "Type Mismatch", "Cannot mix '%s' and '%s' in a bitwise operation.",
+            "Cast one of the operands to match the other's type.", s->filename,
+            SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
+            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
+        );
+
+        return false;
+    }
+
+    bin->base.resolved = sf_type_kind_promote(ltype, rtype);
 
     return true;
 }
