@@ -1,9 +1,18 @@
 #include "sulfur/pipeline/backend/codegen/literal.h"
 #include <stdlib.h>
+#include <string.h>
 
 size_t sf_codegen_literal_new_float(
     sf_codegen_literal_list *list, sf_type_kind type, const char *value
 ) {
+    for (size_t i = 0; i < list->float_literal_count; i++) {
+        sf_codegen_literal_float *literal = &list->float_literals[i];
+
+        if (literal->type == type && strcmp(literal->value, value) == 0) {
+            return literal->id;
+        }
+    }
+
     if (list->float_literal_count >= list->float_literal_capacity) {
         size_t new_capacity =
             list->float_literal_capacity == 0 ? 8 : list->float_literal_capacity * 2;

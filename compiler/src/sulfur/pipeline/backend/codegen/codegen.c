@@ -469,7 +469,8 @@ static void emit_dividend_extension(sf_codegen *codegen, uint8_t size, bool is_s
 }
 
 static void emit_neg(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map) {
-    char src1_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
+    char src1_fmt[FMT_SIZE];
+    char dst_fmt[FMT_SIZE];
 
     format_operand(src1_fmt, sizeof(src1_fmt), op.operand2, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
@@ -481,13 +482,26 @@ static void emit_neg(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map
 
         const char *move_instr = is_f32 ? "movss" : "movsd";
         const char *xor_instr = is_f32 ? "xorps" : "xorpd";
-
         const char *reg = sf_register_string[sf_register_from_size(size, true)];
 
-        emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
+        if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
+            size_t id = sf_codegen_literal_new_float(
+                &codegen->literals, op.operand1.value_type, op.operand2.immediate_value
+            );
+
+            if (id == SIZE_MAX) {
+                return;
+            }
+
+            emitf(codegen, "\t%s %s, [rel fl_%zu]\n", move_instr, reg, id);
+        } else {
+            emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
+        }
+
         emitf(
             codegen, "\t%s %s, [rel fl_sign_%s]\n", xor_instr, reg, is_f32 ? "f32" : "f64"
         );
+
         emitf(codegen, "\t%s %s, %s\n", move_instr, dst_fmt, reg);
 
         return;
@@ -1038,13 +1052,12 @@ static void emit_float_literals(sf_codegen *codegen) {
 
             emitf(codegen, "\tfl_%zu: %s %s\n", literal->id, directive, literal->value);
         }
+
+        emitf(codegen, "\n");
     }
 
-    emitf(codegen, "\n");
     emitf(codegen, "\talign 16\n");
     emitf(codegen, "\tfl_sign_f32: dd 0x80000000, 0, 0, 0\n");
-
-    emitf(codegen, "\n");
     emitf(codegen, "\talign 16\n");
     emitf(codegen, "\tfl_sign_f64: dq 0x8000000000000000, 0\n");
 }
