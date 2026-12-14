@@ -1,18 +1,29 @@
 #include "sulfur/pipeline/backend/codegen/register.h"
 
-sf_register sf_register_from_size(uint8_t size) {
-    switch (size) {
-        case 1:
-            return SF_REGISTER_AL;
-        case 2:
-            return SF_REGISTER_AX;
-        case 4:
-            return SF_REGISTER_EAX;
-        case 8:
-            return SF_REGISTER_RAX;
+sf_register sf_register_from_size(uint8_t size, bool is_float) {
+    if (is_float) {
+        switch (size) {
+            case 4:
+            case 8:
+                return SF_REGISTER_XMM0;
 
-        default:
-            return SF_REGISTER_RAX;
+            default:
+                return SF_REGISTER_INVALID;
+        }
+    } else {
+        switch (size) {
+            case 1:
+                return SF_REGISTER_AL;
+            case 2:
+                return SF_REGISTER_AX;
+            case 4:
+                return SF_REGISTER_EAX;
+            case 8:
+                return SF_REGISTER_RAX;
+
+            default:
+                return SF_REGISTER_RAX;
+        }
     }
 }
 

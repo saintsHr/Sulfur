@@ -108,6 +108,10 @@ bool sf_type_kind_is_same_group(sf_type_kind a, sf_type_kind b) {
         return true;
     }
 
+    if (sf_type_kind_is_float(a) && sf_type_kind_is_float(b)) {
+        return true;
+    }
+
     if (a == SF_TYPE_KIND_BOOL && b == SF_TYPE_KIND_BOOL) {
         return true;
     }

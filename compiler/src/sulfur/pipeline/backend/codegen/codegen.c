@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "sulfur/io/log.h"
+#include "sulfur/pipeline/backend/codegen/literal.h"
 #include "sulfur/pipeline/backend/codegen/register.h"
 #include "sulfur/pipeline/backend/codegen/stack.h"
 #include "sulfur/pipeline/midend/ir/ir.h"
@@ -17,109 +18,77 @@
 
 #define FMT_SIZE 256
 
+typedef struct sf_codegen {
+    char *buff;
+    size_t len;
+    size_t capacity;
+
+    sf_codegen_literal_list literals;
+} sf_codegen;
+
 static const size_t k_initial_capacity = 4096;
 
 static void format_operand(
     char *dst_str, size_t max_len, sf_ir_operand op, const sf_stack_map *map
 );
-__attribute__((format(printf, 4, 5))) static void emitf(
-    char **buff, size_t *len, size_t *capacity, const char *format, ...
+__attribute__((format(printf, 2, 3))) static void emitf(
+    sf_codegen *codegen, const char *format, ...
 );
 static sf_stack_offset_size stack_offset(const sf_stack_map *map, const char *name);
 static void load_large_immediate(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operand operand, uint8_t size,
-    char *fmt, size_t fmt_size
+    sf_codegen *codegen, sf_ir_operand operand, uint8_t size, char *fmt, size_t fmt_size
 );
 static void emit_binary(
-    char **buff, size_t *len, size_t *capacity, const char *mnemonic, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, const char *mnemonic, sf_ir_operation op, const sf_stack_map *map
 );
-static void emit_mult(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
-static void emit_div(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
-static void emit_dividend_extension(
-    char **buff, size_t *len, size_t *capacity, uint8_t size, bool is_signed
-);
-static void emit_neg(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
-static void emit_not(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
-static void emit_not_on(
-    char **buff, size_t *len, size_t *capacity, sf_ir_opcode opcode, const char *target
-);
+static void emit_mult(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
+static void emit_div(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
+static void emit_dividend_extension(sf_codegen *codegen, uint8_t size, bool is_signed);
+static void emit_neg(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
+static void emit_not(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
+static void emit_not_on(sf_codegen *codegen, sf_ir_opcode opcode, const char *target);
 
 static void emit_shift(
-    char **buff, size_t *len, size_t *capacity, const char *mnemonic, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, const char *mnemonic, sf_ir_operation op, const sf_stack_map *map
 );
-static void emit_rshift(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
-static void emit_lshift(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
+static void emit_rshift(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
+static void emit_lshift(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
 
 static void emit_convert(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op, const char *src_fmt,
-    const char *dst_fmt
+    sf_codegen *codegen, sf_ir_operation op, const char *src_fmt, const char *dst_fmt
 );
-static void emit_assign(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
-static void emit_cast(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
+static void emit_assign(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
+static void emit_cast(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
 
 static void emit_relational(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 );
 
-static void emit_label(char **buff, size_t *len, size_t *capacity, sf_ir_operation op);
-static void emit_jmp_incond(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op
-);
+static void emit_label(sf_codegen *codegen, sf_ir_operation op);
+static void emit_jmp_incond(sf_codegen *codegen, sf_ir_operation op);
 static void emit_jmp_cond(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 );
 
-static void emit_return(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-);
+static void emit_return(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
 
-static void emit_function(
-    char **buff, size_t *len, size_t *capacity, const sf_ir_function *func
-);
+static void emit_function(sf_codegen *codegen, const sf_ir_function *func);
 
 static void emit_call(
-    char **buff, size_t *len, size_t *capacity, const sf_ir_operand *params,
-    size_t param_count, sf_ir_operation call, const sf_stack_map *map
+    sf_codegen *codegen, const sf_ir_operand *params, size_t param_count,
+    sf_ir_operation call, const sf_stack_map *map
 );
 
 static void emit_stack_arg(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operand param,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operand param, const sf_stack_map *map
 );
 
 static void emit_operations(
-    char **buff, size_t *len, size_t *capacity, const sf_ir_operation *operations,
-    size_t count, const sf_stack_map *map
+    sf_codegen *codegen, const sf_ir_operation *operations, size_t count,
+    const sf_stack_map *map
 );
+
+static void emit_float_literals(sf_codegen *codegen);
 
 static sf_stack_offset_size frame_size(const sf_stack_map *map);
 
@@ -130,44 +99,58 @@ char *sf_codegen_run(
         return NULL;
     }
 
-    size_t capacity = k_initial_capacity;
-    size_t len = 0;
-    char *buff = malloc(capacity);
-    if (buff == NULL) {
+    sf_codegen codegen = {0};
+
+    codegen.capacity = k_initial_capacity;
+    codegen.len = 0;
+    codegen.buff = malloc(codegen.capacity);
+
+    if (codegen.buff == NULL) {
         return NULL;
     }
-    buff[0] = '\0';
+
+    codegen.buff[0] = '\0';
 
     if (program->extern_count > 0 || program->global_count > 0 ||
         program->function_count > 0) {
-        sf_string_push("bits 64\n", &buff, &len, &capacity);
+        emitf(&codegen, "bits 64\n");
     }
 
     if (program->extern_count > 0) {
-        sf_string_push("\n", &buff, &len, &capacity);
+        emitf(&codegen, "\n");
 
         for (size_t i = 0; i < program->extern_count; i++) {
-            emitf(&buff, &len, &capacity, "extern %s\n", program->externs[i]);
+            emitf(&codegen, "extern %s\n", program->externs[i]);
         }
     }
     if (program->global_count > 0) {
-        sf_string_push("\n", &buff, &len, &capacity);
+        emitf(&codegen, "\n");
 
         for (size_t i = 0; i < program->global_count; i++) {
-            emitf(&buff, &len, &capacity, "global %s\n", program->globals[i]);
+            emitf(&codegen, "global %s\n", program->globals[i]);
         }
     }
 
     if (program->function_count > 0) {
-        sf_string_push("\n", &buff, &len, &capacity);
-        sf_string_push("section .text\n", &buff, &len, &capacity);
+        emitf(&codegen, "\n");
+        emitf(&codegen, "section .text\n");
 
         for (size_t i = 0; i < program->function_count; i++) {
-            emit_function(&buff, &len, &capacity, &program->functions[i]);
+            emit_function(&codegen, &program->functions[i]);
         }
     }
 
-    return buff;
+    if (codegen.literals.float_literal_count > 0) {
+        emitf(&codegen, "\n");
+        emitf(&codegen, "section .data\n");
+        emitf(&codegen, "\n");
+
+        emit_float_literals(&codegen);
+    }
+
+    sf_codegen_literal_list_free(&codegen.literals);
+
+    return codegen.buff;
 }
 
 static void format_operand(
@@ -207,27 +190,27 @@ static void format_operand(
     }
 }
 
-static void emitf(char **buff, size_t *len, size_t *capacity, const char *format, ...) {
+static void emitf(sf_codegen *codegen, const char *format, ...) {
     char stack_buffer[512];
 
     va_list args;
     va_list args_copy;
+
     va_start(args, format);
     va_copy(args_copy, args);
 
     int needed = vsnprintf(stack_buffer, sizeof(stack_buffer), format, args);
-
     va_end(args);
 
     if (needed < 0) {
         va_end(args_copy);
-
         return;
     }
 
     if ((size_t)needed < sizeof(stack_buffer)) {
         va_end(args_copy);
-        sf_string_push(stack_buffer, buff, len, capacity);
+
+        sf_string_push(stack_buffer, &codegen->buff, &codegen->len, &codegen->capacity);
 
         return;
     }
@@ -236,16 +219,15 @@ static void emitf(char **buff, size_t *len, size_t *capacity, const char *format
 
     if (heap_buffer == NULL) {
         va_end(args_copy);
-
         sf_log_out_of_memory("N/A");
-
         return;
     }
 
     vsnprintf(heap_buffer, (size_t)needed + 1, format, args_copy);
     va_end(args_copy);
 
-    sf_string_push(heap_buffer, buff, len, capacity);
+    sf_string_push(heap_buffer, &codegen->buff, &codegen->len, &codegen->capacity);
+
     free(heap_buffer);
 }
 
@@ -264,8 +246,7 @@ static sf_stack_offset_size stack_offset(const sf_stack_map *map, const char *na
 }
 
 static void load_large_immediate(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operand operand, uint8_t size,
-    char *fmt, size_t fmt_size
+    sf_codegen *codegen, sf_ir_operand operand, uint8_t size, char *fmt, size_t fmt_size
 ) {
     if (operand.type != SF_IR_OPERAND_TYPE_IMMEDIATE || size < 8) {
         return;
@@ -277,13 +258,12 @@ static void load_large_immediate(
         return;
     }
 
-    emitf(buff, len, capacity, "\tmov rcx, %s\n", fmt);
+    emitf(codegen, "\tmov rcx, %s\n", fmt);
     snprintf(fmt, fmt_size, "rcx");
 }
 
 static void emit_binary(
-    char **buff, size_t *len, size_t *capacity, const char *mnemonic, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, const char *mnemonic, sf_ir_operation op, const sf_stack_map *map
 ) {
     char src1_fmt[FMT_SIZE], src2_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
@@ -293,29 +273,24 @@ static void emit_binary(
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
 
-    load_large_immediate(
-        buff, len, capacity, op.operand3, size, src2_fmt, sizeof(src2_fmt)
-    );
+    load_large_immediate(codegen, op.operand3, size, src2_fmt, sizeof(src2_fmt));
 
     bool src2_in_memory = op.operand3.type == SF_IR_OPERAND_TYPE_VARIABLE ||
                           op.operand3.type == SF_IR_OPERAND_TYPE_TEMPORARY;
 
     if (strcmp(dst_fmt, src1_fmt) == 0 && !src2_in_memory) {
-        emitf(buff, len, capacity, "\t%s %s, %s\n", mnemonic, dst_fmt, src2_fmt);
+        emitf(codegen, "\t%s %s, %s\n", mnemonic, dst_fmt, src2_fmt);
         return;
     }
 
-    const char *reg_str = sf_register_string[sf_register_from_size(size)];
+    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
-    emitf(buff, len, capacity, "\t%s %s, %s\n", mnemonic, reg_str, src2_fmt);
-    emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, reg_str);
+    emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
+    emitf(codegen, "\t%s %s, %s\n", mnemonic, reg_str, src2_fmt);
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, reg_str);
 }
 
-static void emit_mult(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-) {
+static void emit_mult(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map) {
     char src1_fmt[FMT_SIZE], src2_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
     format_operand(src1_fmt, sizeof(src1_fmt), op.operand2, map);
@@ -328,34 +303,29 @@ static void emit_mult(
         const char *mul_instr =
             sf_type_kind_is_signed(op.operand1.value_type) ? "imul" : "mul";
 
-        emitf(buff, len, capacity, "\tmov al, %s\n", src1_fmt);
+        emitf(codegen, "\tmov al, %s\n", src1_fmt);
 
         if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
-            emitf(buff, len, capacity, "\tmov cl, %s\n", src2_fmt);
-            emitf(buff, len, capacity, "\t%s cl\n", mul_instr);
+            emitf(codegen, "\tmov cl, %s\n", src2_fmt);
+            emitf(codegen, "\t%s cl\n", mul_instr);
         } else {
-            emitf(buff, len, capacity, "\t%s %s\n", mul_instr, src2_fmt);
+            emitf(codegen, "\t%s %s\n", mul_instr, src2_fmt);
         }
 
-        emitf(buff, len, capacity, "\tmov %s, al\n", dst_fmt);
+        emitf(codegen, "\tmov %s, al\n", dst_fmt);
         return;
     }
 
-    load_large_immediate(
-        buff, len, capacity, op.operand3, size, src2_fmt, sizeof(src2_fmt)
-    );
+    load_large_immediate(codegen, op.operand3, size, src2_fmt, sizeof(src2_fmt));
 
-    const char *reg_str = sf_register_string[sf_register_from_size(size)];
+    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
-    emitf(buff, len, capacity, "\timul %s, %s\n", reg_str, src2_fmt);
-    emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, reg_str);
+    emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
+    emitf(codegen, "\timul %s, %s\n", reg_str, src2_fmt);
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, reg_str);
 }
 
-static void emit_div(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-) {
+static void emit_div(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map) {
     char src1_fmt[FMT_SIZE], src2_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
     format_operand(src1_fmt, sizeof(src1_fmt), op.operand2, map);
@@ -366,41 +336,39 @@ static void emit_div(
     bool is_signed = sf_type_kind_is_signed(op.operand1.value_type);
     const char *div_instr = is_signed ? "idiv" : "div";
 
-    const char *reg_str = sf_register_string[sf_register_from_size(size)];
+    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
-    emit_dividend_extension(buff, len, capacity, size, is_signed);
+    emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
+    emit_dividend_extension(codegen, size, is_signed);
 
     if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
         const char *reg = sf_register_string[sf_register_counter_from_size(size)];
 
-        emitf(buff, len, capacity, "\tmov %s, %s\n", reg, src2_fmt);
-        emitf(buff, len, capacity, "\t%s %s\n", div_instr, reg);
+        emitf(codegen, "\tmov %s, %s\n", reg, src2_fmt);
+        emitf(codegen, "\t%s %s\n", div_instr, reg);
     } else {
-        emitf(buff, len, capacity, "\t%s %s\n", div_instr, src2_fmt);
+        emitf(codegen, "\t%s %s\n", div_instr, src2_fmt);
     }
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, reg_str);
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, reg_str);
 }
 
-static void emit_dividend_extension(
-    char **buff, size_t *len, size_t *capacity, uint8_t size, bool is_signed
-) {
+static void emit_dividend_extension(sf_codegen *codegen, uint8_t size, bool is_signed) {
     switch (size) {
         case 8: {
-            emitf(buff, len, capacity, is_signed ? "\tcqo\n" : "\txor rdx, rdx\n");
+            emitf(codegen, is_signed ? "\tcqo\n" : "\txor rdx, rdx\n");
             break;
         }
         case 4: {
-            emitf(buff, len, capacity, is_signed ? "\tcdq\n" : "\txor edx, edx\n");
+            emitf(codegen, is_signed ? "\tcdq\n" : "\txor edx, edx\n");
             break;
         }
         case 2: {
-            emitf(buff, len, capacity, is_signed ? "\tcwd\n" : "\txor dx, dx\n");
+            emitf(codegen, is_signed ? "\tcwd\n" : "\txor dx, dx\n");
             break;
         }
         case 1: {
-            emitf(buff, len, capacity, is_signed ? "\tcbw\n" : "\tmov ah, 0\n");
+            emitf(codegen, is_signed ? "\tcbw\n" : "\tmov ah, 0\n");
             break;
         }
 
@@ -410,63 +378,54 @@ static void emit_dividend_extension(
     }
 }
 
-static void emit_neg(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-) {
+static void emit_neg(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map) {
     char src1_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
     format_operand(src1_fmt, sizeof(src1_fmt), op.operand2, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     if (strcmp(dst_fmt, src1_fmt) == 0) {
-        emitf(buff, len, capacity, "\tneg %s\n", dst_fmt);
+        emitf(codegen, "\tneg %s\n", dst_fmt);
         return;
     }
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
-    const char *reg_str = sf_register_string[sf_register_from_size(size)];
+    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
-    emitf(buff, len, capacity, "\tneg %s\n", reg_str);
-    emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, reg_str);
+    emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
+    emitf(codegen, "\tneg %s\n", reg_str);
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, reg_str);
 }
 
-static void emit_not(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-) {
+static void emit_not(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map) {
     char src1_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
     format_operand(src1_fmt, sizeof(src1_fmt), op.operand2, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     if (strcmp(dst_fmt, src1_fmt) == 0) {
-        emit_not_on(buff, len, capacity, op.opcode, dst_fmt);
+        emit_not_on(codegen, op.opcode, dst_fmt);
         return;
     }
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
-    const char *reg_str = sf_register_string[sf_register_from_size(size)];
+    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
-    emit_not_on(buff, len, capacity, op.opcode, reg_str);
-    emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, reg_str);
+    emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
+    emit_not_on(codegen, op.opcode, reg_str);
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, reg_str);
 }
 
-static void emit_not_on(
-    char **buff, size_t *len, size_t *capacity, sf_ir_opcode opcode, const char *target
-) {
+static void emit_not_on(sf_codegen *codegen, sf_ir_opcode opcode, const char *target) {
     if (opcode == SF_IR_OPCODE_BITWISE_NOT) {
-        emitf(buff, len, capacity, "\tnot %s\n", target);
+        emitf(codegen, "\tnot %s\n", target);
     } else {
-        emitf(buff, len, capacity, "\txor %s, 1\n", target);
+        emitf(codegen, "\txor %s, 1\n", target);
     }
 }
 
 static void emit_shift(
-    char **buff, size_t *len, size_t *capacity, const char *mnemonic, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, const char *mnemonic, sf_ir_operation op, const sf_stack_map *map
 ) {
     char src1_fmt[FMT_SIZE], src2_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
@@ -475,51 +434,87 @@ static void emit_shift(
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
-    const char *reg_str = sf_register_string[sf_register_from_size(size)];
+    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
+    emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
 
     if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
-        emitf(buff, len, capacity, "\t%s %s, %s\n", mnemonic, reg_str, src2_fmt);
+        emitf(codegen, "\t%s %s, %s\n", mnemonic, reg_str, src2_fmt);
     } else {
         uint8_t src2_size = sf_type_kind_width_bytes(op.operand3.value_type);
         const char *reg = sf_register_string[sf_register_counter_from_size(src2_size)];
 
-        emitf(buff, len, capacity, "\tmov %s, %s\n", reg, src2_fmt);
-        emitf(buff, len, capacity, "\t%s %s, cl\n", mnemonic, reg_str);
+        emitf(codegen, "\tmov %s, %s\n", reg, src2_fmt);
+        emitf(codegen, "\t%s %s, cl\n", mnemonic, reg_str);
     }
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, reg_str);
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, reg_str);
 }
 
 static void emit_rshift(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 ) {
     const char *mnemonic = sf_type_kind_is_signed(op.operand1.value_type) ? "sar" : "shr";
 
-    emit_shift(buff, len, capacity, mnemonic, op, map);
+    emit_shift(codegen, mnemonic, op, map);
 }
 
 static void emit_lshift(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 ) {
-    emit_shift(buff, len, capacity, "shl", op, map);
+    emit_shift(codegen, "shl", op, map);
 }
 
 static void emit_convert(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op, const char *src_fmt,
-    const char *dst_fmt
+    sf_codegen *codegen, sf_ir_operation op, const char *src_fmt, const char *dst_fmt
 ) {
     uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
     uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
 
-    const char *dst_reg_str = sf_register_string[sf_register_from_size(dst_size)];
+    bool src_is_float = sf_type_kind_is_float(op.operand2.value_type);
+    bool dst_is_float = sf_type_kind_is_float(op.operand1.value_type);
+
+    const char *src_reg_str =
+        sf_register_string[sf_register_from_size(src_size, src_is_float)];
+    const char *dst_reg_str =
+        sf_register_string[sf_register_from_size(dst_size, dst_is_float)];
+
+    if (src_is_float && dst_is_float) {
+        const char *load_inst = src_size == 4 ? "movss" : "movsd";
+        const char *store_inst = dst_size == 4 ? "movss" : "movsd";
+
+        char literal_src[64];
+
+        if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
+            size_t literal_id = sf_codegen_literal_new_float(
+                &codegen->literals, op.operand2.value_type, op.operand2.immediate_value
+            );
+
+            if (literal_id == SIZE_MAX) {
+                return;
+            }
+
+            snprintf(literal_src, sizeof(literal_src), "[rel fl_%zu]", literal_id);
+
+            src_fmt = literal_src;
+        }
+
+        emitf(codegen, "\t%s %s, %s\n", load_inst, src_reg_str, src_fmt);
+
+        if (src_size != dst_size) {
+            const char *convert_inst = src_size == 4 ? "cvtss2sd" : "cvtsd2ss";
+
+            emitf(codegen, "\t%s %s, %s\n", convert_inst, dst_reg_str, src_reg_str);
+        }
+
+        emitf(codegen, "\t%s %s, %s\n", store_inst, dst_fmt, dst_reg_str);
+
+        return;
+    }
 
     if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE || src_size == dst_size) {
-        emitf(buff, len, capacity, "\tmov %s, %s\n", dst_reg_str, src_fmt);
-        emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
+        emitf(codegen, "\tmov %s, %s\n", dst_reg_str, src_fmt);
+        emitf(codegen, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
         return;
     }
 
@@ -527,29 +522,26 @@ static void emit_convert(
         bool is_signed = sf_type_kind_is_signed(op.operand2.value_type);
 
         if (is_signed && src_size == 4) {
-            emitf(buff, len, capacity, "\tmovsxd %s, %s\n", dst_reg_str, src_fmt);
+            emitf(codegen, "\tmovsxd %s, %s\n", dst_reg_str, src_fmt);
         } else if (is_signed) {
-            emitf(buff, len, capacity, "\tmovsx %s, %s\n", dst_reg_str, src_fmt);
+            emitf(codegen, "\tmovsx %s, %s\n", dst_reg_str, src_fmt);
         } else if (src_size == 4) {
             const char *eax = sf_register_string[SF_REGISTER_EAX];
-            emitf(buff, len, capacity, "\tmov %s, %s\n", eax, src_fmt);
+            emitf(codegen, "\tmov %s, %s\n", eax, src_fmt);
         } else {
-            emitf(buff, len, capacity, "\tmovzx %s, %s\n", dst_reg_str, src_fmt);
+            emitf(codegen, "\tmovzx %s, %s\n", dst_reg_str, src_fmt);
         }
 
-        emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
+        emitf(codegen, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
         return;
     }
 
-    const char *src_reg_str = sf_register_string[sf_register_from_size(src_size)];
-
-    emitf(buff, len, capacity, "\tmov %s, %s\n", src_reg_str, src_fmt);
-    emitf(buff, len, capacity, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
+    emitf(codegen, "\tmov %s, %s\n", src_reg_str, src_fmt);
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
 }
 
 static void emit_assign(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 ) {
     char src_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
@@ -560,24 +552,20 @@ static void emit_assign(
         return;
     }
 
-    emit_convert(buff, len, capacity, op, src_fmt, dst_fmt);
+    emit_convert(codegen, op, src_fmt, dst_fmt);
 }
 
-static void emit_cast(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
-) {
+static void emit_cast(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map) {
     char src_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
     format_operand(src_fmt, sizeof(src_fmt), op.operand2, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
-    emit_convert(buff, len, capacity, op, src_fmt, dst_fmt);
+    emit_convert(codegen, op, src_fmt, dst_fmt);
 }
 
 static void emit_relational(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 ) {
     char src1_fmt[FMT_SIZE], src2_fmt[FMT_SIZE], dst_fmt[FMT_SIZE];
 
@@ -586,11 +574,9 @@ static void emit_relational(
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand2.value_type);
-    const char *reg_str = sf_register_string[sf_register_from_size(size)];
+    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    load_large_immediate(
-        buff, len, capacity, op.operand3, size, src2_fmt, sizeof(src2_fmt)
-    );
+    load_large_immediate(codegen, op.operand3, size, src2_fmt, sizeof(src2_fmt));
 
     bool is_signed = sf_type_kind_is_signed(op.operand2.value_type);
 
@@ -632,60 +618,54 @@ static void emit_relational(
         }
     }
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, src1_fmt);
-    emitf(buff, len, capacity, "\tcmp %s, %s\n", reg_str, src2_fmt);
-    emitf(buff, len, capacity, "\t%s al\n", set_instr);
-    emitf(buff, len, capacity, "\tmov %s, al\n", dst_fmt);
+    emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
+    emitf(codegen, "\tcmp %s, %s\n", reg_str, src2_fmt);
+    emitf(codegen, "\t%s al\n", set_instr);
+    emitf(codegen, "\tmov %s, al\n", dst_fmt);
 }
 
-static void emit_label(char **buff, size_t *len, size_t *capacity, sf_ir_operation op) {
-    emitf(buff, len, capacity, ".L%zu:\n", op.operand1.label_id);
+static void emit_label(sf_codegen *codegen, sf_ir_operation op) {
+    emitf(codegen, ".L%zu:\n", op.operand1.label_id);
 }
 
-static void emit_jmp_incond(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op
-) {
-    emitf(buff, len, capacity, "\tjmp .L%zu\n", op.operand1.label_id);
+static void emit_jmp_incond(sf_codegen *codegen, sf_ir_operation op) {
+    emitf(codegen, "\tjmp .L%zu\n", op.operand1.label_id);
 }
 
 static void emit_jmp_cond(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 ) {
     char cond_fmt[FMT_SIZE];
 
     format_operand(cond_fmt, sizeof(cond_fmt), op.operand2, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand2.value_type);
-    const char *reg_str = sf_register_string[sf_register_from_size(size)];
+    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    emitf(buff, len, capacity, "\tmov %s, %s\n", reg_str, cond_fmt);
-    emitf(buff, len, capacity, "\tcmp %s, 0\n", reg_str);
-    emitf(buff, len, capacity, "\tje .L%zu\n", op.operand1.label_id);
+    emitf(codegen, "\tmov %s, %s\n", reg_str, cond_fmt);
+    emitf(codegen, "\tcmp %s, 0\n", reg_str);
+    emitf(codegen, "\tje .L%zu\n", op.operand1.label_id);
 }
 
 static void emit_return(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operation op,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 ) {
     if (op.operand1.type != SF_IR_OPERAND_TYPE_NONE) {
         uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
-        const char *reg = sf_register_string[sf_register_from_size(size)];
+        const char *reg = sf_register_string[sf_register_from_size(size, false)];
 
         char fmt[FMT_SIZE];
         format_operand(fmt, sizeof(fmt), op.operand1, map);
 
-        emitf(buff, len, capacity, "\tmov %s, %s\n", reg, fmt);
+        emitf(codegen, "\tmov %s, %s\n", reg, fmt);
     }
 
-    emitf(buff, len, capacity, "\tmov rsp, rbp\n");
-    emitf(buff, len, capacity, "\tpop rbp\n");
-    emitf(buff, len, capacity, "\tret\n");
+    emitf(codegen, "\tmov rsp, rbp\n");
+    emitf(codegen, "\tpop rbp\n");
+    emitf(codegen, "\tret\n");
 }
 
-static void emit_function(
-    char **buff, size_t *len, size_t *capacity, const sf_ir_function *func
-) {
+static void emit_function(sf_codegen *codegen, const sf_ir_function *func) {
     if (func->qualifiers.is_extern) {
         return;
     }
@@ -700,12 +680,12 @@ static void emit_function(
         func->operation_count
     );
 
-    emitf(buff, len, capacity, "\n");
+    emitf(codegen, "\n");
 
-    emitf(buff, len, capacity, "%s:\n", func->name);
-    emitf(buff, len, capacity, "\tpush rbp\n");
-    emitf(buff, len, capacity, "\tmov rbp, rsp\n");
-    emitf(buff, len, capacity, "\tsub rsp, %" PRId64 "\n", frame_size(&map));
+    emitf(codegen, "%s:\n", func->name);
+    emitf(codegen, "\tpush rbp\n");
+    emitf(codegen, "\tmov rbp, rsp\n");
+    emitf(codegen, "\tsub rsp, %" PRId64 "\n", frame_size(&map));
 
     if (func->parameter_count > 0) {
         for (size_t i = 0; i < func->parameter_count; i++) {
@@ -718,45 +698,38 @@ static void emit_function(
             if (i < 6) {
                 const char *reg = sf_register_string[sf_register_param((uint8_t)i, size)];
 
-                emitf(
-                    buff, len, capacity, "\tmov %s [rbp%+" PRId64 "], %s\n", prefix,
-                    offset, reg
-                );
+                emitf(codegen, "\tmov %s [rbp%+" PRId64 "], %s\n", prefix, offset, reg);
             } else {
                 sf_stack_offset_size arg_offset = 16 + (sf_stack_offset_size)(i - 6) * 8;
-                const char *reg = sf_register_string[sf_register_from_size(size)];
+                const char *reg = sf_register_string[sf_register_from_size(size, false)];
 
                 emitf(
-                    buff, len, capacity, "\tmov %s, %s [rbp+%" PRId64 "]\n", reg, prefix,
-                    arg_offset
+                    codegen, "\tmov %s, %s [rbp+%" PRId64 "]\n", reg, prefix, arg_offset
                 );
 
-                emitf(
-                    buff, len, capacity, "\tmov %s [rbp%+" PRId64 "], %s\n", prefix,
-                    offset, reg
-                );
+                emitf(codegen, "\tmov %s [rbp%+" PRId64 "], %s\n", prefix, offset, reg);
             }
         }
     }
 
-    emit_operations(buff, len, capacity, func->operations, func->operation_count, &map);
+    emit_operations(codegen, func->operations, func->operation_count, &map);
 
     sf_stack_free(&map);
 }
 
 static void emit_call(
-    char **buff, size_t *len, size_t *capacity, const sf_ir_operand *params,
-    size_t param_count, sf_ir_operation call, const sf_stack_map *map
+    sf_codegen *codegen, const sf_ir_operand *params, size_t param_count,
+    sf_ir_operation call, const sf_stack_map *map
 ) {
     size_t stack_args = param_count > 6 ? param_count - 6 : 0;
     size_t padding = stack_args % 2;
 
     if (padding > 0) {
-        emitf(buff, len, capacity, "\tsub rsp, 8\n");
+        emitf(codegen, "\tsub rsp, 8\n");
     }
 
     for (size_t i = param_count; i > 6; i--) {
-        emit_stack_arg(buff, len, capacity, params[i - 1], map);
+        emit_stack_arg(codegen, params[i - 1], map);
     }
 
     size_t reg_count = param_count < 6 ? param_count : 6;
@@ -774,16 +747,16 @@ static void emit_call(
         if (size <= 2 && param.type != SF_IR_OPERAND_TYPE_IMMEDIATE) {
             const char *ext =
                 sf_type_kind_is_signed(param.value_type) ? "movsx" : "movzx";
-            emitf(buff, len, capacity, "\t%s %s, %s\n", ext, reg, fmt);
+            emitf(codegen, "\t%s %s, %s\n", ext, reg, fmt);
         } else {
-            emitf(buff, len, capacity, "\tmov %s, %s\n", reg, fmt);
+            emitf(codegen, "\tmov %s, %s\n", reg, fmt);
         }
     }
 
-    emitf(buff, len, capacity, "\tcall %s\n", call.operand2.function_name);
+    emitf(codegen, "\tcall %s\n", call.operand2.function_name);
 
     if (stack_args + padding > 0) {
-        emitf(buff, len, capacity, "\tadd rsp, %zu\n", (stack_args + padding) * 8);
+        emitf(codegen, "\tadd rsp, %zu\n", (stack_args + padding) * 8);
     }
 
     if (call.operand1.type != SF_IR_OPERAND_TYPE_NONE) {
@@ -791,15 +764,15 @@ static void emit_call(
         format_operand(fmt, sizeof(fmt), call.operand1, map);
 
         uint8_t size = sf_type_kind_width_bytes(call.operand1.value_type);
-        const char *reg = sf_register_string[sf_register_from_size(size)];
+        const char *reg = sf_register_string[sf_register_from_size(size, false)];
 
-        emitf(buff, len, capacity, "\tmov %s, %s\n", fmt, reg);
+        emitf(codegen, "\tmov %s, %s\n", fmt, reg);
     }
 }
 
 static void emit_operations(
-    char **buff, size_t *len, size_t *capacity, const sf_ir_operation *operations,
-    size_t count, const sf_stack_map *map
+    sf_codegen *codegen, const sf_ir_operation *operations, size_t count,
+    const sf_stack_map *map
 ) {
     static const size_t k_params_alloc_size = 8;
 
@@ -818,50 +791,50 @@ static void emit_operations(
 
         switch (op.opcode) {
             case SF_IR_OPCODE_ADD: {
-                emit_binary(buff, len, capacity, "add", op, map);
+                emit_binary(codegen, "add", op, map);
                 break;
             }
             case SF_IR_OPCODE_SUB: {
-                emit_binary(buff, len, capacity, "sub", op, map);
+                emit_binary(codegen, "sub", op, map);
                 break;
             }
             case SF_IR_OPCODE_MULT: {
-                emit_mult(buff, len, capacity, op, map);
+                emit_mult(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_DIV: {
-                emit_div(buff, len, capacity, op, map);
+                emit_div(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_NEGATE: {
-                emit_neg(buff, len, capacity, op, map);
+                emit_neg(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_BITWISE_AND:
             case SF_IR_OPCODE_LOGICAL_AND: {
-                emit_binary(buff, len, capacity, "and", op, map);
+                emit_binary(codegen, "and", op, map);
                 break;
             }
             case SF_IR_OPCODE_BITWISE_OR:
             case SF_IR_OPCODE_LOGICAL_OR: {
-                emit_binary(buff, len, capacity, "or", op, map);
+                emit_binary(codegen, "or", op, map);
                 break;
             }
             case SF_IR_OPCODE_BITWISE_XOR: {
-                emit_binary(buff, len, capacity, "xor", op, map);
+                emit_binary(codegen, "xor", op, map);
                 break;
             }
             case SF_IR_OPCODE_BITWISE_RSHIFT: {
-                emit_rshift(buff, len, capacity, op, map);
+                emit_rshift(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_BITWISE_LSHIFT: {
-                emit_lshift(buff, len, capacity, op, map);
+                emit_lshift(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_BITWISE_NOT:
             case SF_IR_OPCODE_LOGICAL_NOT: {
-                emit_not(buff, len, capacity, op, map);
+                emit_not(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_RELATIONAL_EQUAL:
@@ -870,35 +843,35 @@ static void emit_operations(
             case SF_IR_OPCODE_RELATIONAL_LESS_EQUAL:
             case SF_IR_OPCODE_RELATIONAL_GREATER:
             case SF_IR_OPCODE_RELATIONAL_GREATER_EQUAL: {
-                emit_relational(buff, len, capacity, op, map);
+                emit_relational(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_LABEL: {
-                emit_label(buff, len, capacity, op);
+                emit_label(codegen, op);
                 break;
             }
             case SF_IR_OPCODE_JMP_INCOND: {
-                emit_jmp_incond(buff, len, capacity, op);
+                emit_jmp_incond(codegen, op);
                 break;
             }
             case SF_IR_OPCODE_JMP_COND: {
-                emit_jmp_cond(buff, len, capacity, op, map);
+                emit_jmp_cond(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_ASSIGN: {
-                emit_assign(buff, len, capacity, op, map);
+                emit_assign(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_CAST: {
-                emit_cast(buff, len, capacity, op, map);
+                emit_cast(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_RETURN: {
-                emit_return(buff, len, capacity, op, map);
+                emit_return(codegen, op, map);
                 break;
             }
             case SF_IR_OPCODE_CALL: {
-                emit_call(buff, len, capacity, params, param_count, op, map);
+                emit_call(codegen, params, param_count, op, map);
                 param_count = 0;
                 break;
             }
@@ -938,9 +911,36 @@ cleanup:
     }
 }
 
+static void emit_float_literals(sf_codegen *codegen) {
+    sf_codegen_literal_list *list = &codegen->literals;
+
+    if (list->float_literal_count == 0) {
+        return;
+    }
+
+    for (size_t i = 0; i < list->float_literal_count; i++) {
+        sf_codegen_literal_float *literal = &list->float_literals[i];
+
+        const char *directive = "";
+
+        switch (literal->type) {
+            case SF_TYPE_KIND_F32:
+                directive = "dd";
+                break;
+            case SF_TYPE_KIND_F64:
+                directive = "dq";
+                break;
+
+            default:
+                break;
+        }
+
+        emitf(codegen, "\tfl_%zu: %s %s\n", literal->id, directive, literal->value);
+    }
+}
+
 static void emit_stack_arg(
-    char **buff, size_t *len, size_t *capacity, sf_ir_operand param,
-    const sf_stack_map *map
+    sf_codegen *codegen, sf_ir_operand param, const sf_stack_map *map
 ) {
     char fmt[FMT_SIZE];
     format_operand(fmt, sizeof(fmt), param, map);
@@ -949,15 +949,15 @@ static void emit_stack_arg(
     bool is_imm = param.type == SF_IR_OPERAND_TYPE_IMMEDIATE;
 
     if (is_imm || size == 8) {
-        emitf(buff, len, capacity, "\tmov rax, %s\n", fmt);
+        emitf(codegen, "\tmov rax, %s\n", fmt);
     } else if (size == 4) {
-        emitf(buff, len, capacity, "\tmov eax, %s\n", fmt);
+        emitf(codegen, "\tmov eax, %s\n", fmt);
     } else {
         const char *ext = sf_type_kind_is_signed(param.value_type) ? "movsx" : "movzx";
-        emitf(buff, len, capacity, "\t%s rax, %s\n", ext, fmt);
+        emitf(codegen, "\t%s rax, %s\n", ext, fmt);
     }
 
-    emitf(buff, len, capacity, "\tpush rax\n");
+    emitf(codegen, "\tpush rax\n");
 }
 
 static sf_stack_offset_size frame_size(const sf_stack_map *map) {

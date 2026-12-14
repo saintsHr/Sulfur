@@ -540,6 +540,17 @@ static bool analyze_literal(
         return true;
     }
 
+    if (lit->token_type == SF_TOKEN_TYPE_LIT_FLOAT) {
+        sf_type_kind target = expected;
+
+        if (target != SF_TYPE_KIND_F32 && target != SF_TYPE_KIND_F64) {
+            target = SF_TYPE_KIND_F64;
+        }
+
+        lit->base.resolved = target;
+        return true;
+    }
+
     if (lit->token_type != SF_TOKEN_TYPE_LIT_INTEGER) {
         return true;
     }

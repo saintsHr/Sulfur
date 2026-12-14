@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum sf_register {
@@ -168,7 +169,7 @@ static const char *const sf_size_prefix_string[SF_SIZE_PREFIX_COUNT] = {
     [SF_SIZE_PREFIX_QWORD] = "QWORD",
 };
 
-sf_register sf_register_from_size(uint8_t size);
+sf_register sf_register_from_size(uint8_t size, bool is_float);
 sf_register sf_register_counter_from_size(uint8_t size);
 sf_size_prefix sf_size_prefix_from_size(uint8_t size);
 

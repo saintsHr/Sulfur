@@ -18,11 +18,8 @@ find_library(TOMLC17_LIBRARY
     REQUIRED
 )
 
-set(SOURCES
-    src/sulfur/main.c
-    src/sulfur/file.c
-    src/sulfur/cmd.c
-    src/sulfur/toml.c
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c"
 )
 
 add_executable(sulfur ${SOURCES})
