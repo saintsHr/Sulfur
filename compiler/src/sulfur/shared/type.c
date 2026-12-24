@@ -134,8 +134,10 @@ bool sf_type_kind_is_castable(sf_type_kind from, sf_type_kind to) {
 
     bool castable = true;
 
-    if (((from == SF_TYPE_KIND_BOOL) || (to == SF_TYPE_KIND_BOOL)) ||
-        ((from == SF_TYPE_KIND_VOID) || (to == SF_TYPE_KIND_VOID))) {
+    if (
+        ((from == SF_TYPE_KIND_BOOL) || (to == SF_TYPE_KIND_BOOL)) ||
+        ((from == SF_TYPE_KIND_VOID) || (to == SF_TYPE_KIND_VOID))
+    ) {
         castable = false;
     }
 

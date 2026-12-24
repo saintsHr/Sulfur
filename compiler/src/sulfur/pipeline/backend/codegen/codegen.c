@@ -35,6 +35,9 @@ __attribute__((format(printf, 2, 3))) static void emitf(
     sf_codegen *codegen, const char *format, ...
 );
 static sf_stack_offset_size stack_offset(const sf_stack_map *map, const char *name);
+static bool format_sse_operand(
+    sf_codegen *codegen, sf_ir_operand operand, char *fmt, size_t fmt_size
+);
 static void load_large_immediate(
     sf_codegen *codegen, sf_ir_operand operand, uint8_t size, char *fmt, size_t fmt_size
 );
@@ -57,6 +60,31 @@ static void emit_lshift(sf_codegen *codegen, sf_ir_operation op, const sf_stack_
 static void emit_convert(
     sf_codegen *codegen, sf_ir_operation op, const char *src_fmt, const char *dst_fmt
 );
+static void emit_convert_int_to_int(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
+);
+static void emit_convert_int_to_float(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
+);
+static void emit_convert_float_to_int(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
+);
+static void emit_convert_float_to_float(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
+);
+
 static void emit_assign(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
 static void emit_cast(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map);
 
@@ -91,6 +119,19 @@ static void emit_operations(
 static void emit_float_literals(sf_codegen *codegen);
 
 static sf_stack_offset_size frame_size(const sf_stack_map *map);
+
+static const char *sf_float_load_inst(uint8_t size);
+static const char *sf_float_convert_inst(uint8_t src, uint8_t dst);
+static const char *sf_int_to_float_inst(uint8_t size);
+static const char *sf_float_to_int_inst(uint8_t size);
+
+static size_t next_convert_label(void);
+
+static void emit_load_int(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt
+);
 
 char *sf_codegen_run(
     const sf_ir_program *program, const sf_compilation_options *options
@@ -163,7 +204,13 @@ static void format_operand(
 
     switch (op.type) {
         case SF_IR_OPERAND_TYPE_IMMEDIATE: {
-            snprintf(dst_str, max_len, "%s", op.immediate_value);
+            if (sf_type_kind_is_float(op.value_type)) {
+                snprintf(
+                    dst_str, max_len, "__float%d__(%s)", size * 8, op.immediate_value
+                );
+            } else {
+                snprintf(dst_str, max_len, "%s", op.immediate_value);
+            }
             break;
         }
         case SF_IR_OPERAND_TYPE_VARIABLE: {
@@ -245,10 +292,34 @@ static sf_stack_offset_size stack_offset(const sf_stack_map *map, const char *na
     return offset;
 }
 
+static bool format_sse_operand(
+    sf_codegen *codegen, sf_ir_operand operand, char *fmt, size_t fmt_size
+) {
+    if (operand.type != SF_IR_OPERAND_TYPE_IMMEDIATE) {
+        return true;
+    }
+
+    size_t id = sf_codegen_literal_new_float(
+        &codegen->literals, operand.value_type, operand.immediate_value
+    );
+
+    if (id == SIZE_MAX) {
+        return false;
+    }
+
+    snprintf(fmt, fmt_size, "[rel fl_%zu]", id);
+
+    return true;
+}
+
 static void load_large_immediate(
     sf_codegen *codegen, sf_ir_operand operand, uint8_t size, char *fmt, size_t fmt_size
 ) {
-    if (operand.type != SF_IR_OPERAND_TYPE_IMMEDIATE || size < 8) {
+    if (
+        operand.type != SF_IR_OPERAND_TYPE_IMMEDIATE ||
+        size < 8 ||
+        sf_type_kind_is_float(operand.value_type)
+    ) {
         return;
     }
 
@@ -289,16 +360,11 @@ static void emit_binary(
 
         const char *reg = sf_register_string[sf_register_from_size(size, true)];
 
-        if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
-            size_t literal_id = sf_codegen_literal_new_float(
-                &codegen->literals, op.operand3.value_type, op.operand3.immediate_value
-            );
-
-            if (literal_id == SIZE_MAX) {
-                return;
-            }
-
-            snprintf(src2_fmt, sizeof(src2_fmt), "[rel fl_%zu]", literal_id);
+        if (
+            !format_sse_operand(codegen, op.operand2, src1_fmt, sizeof(src1_fmt)) ||
+            !format_sse_operand(codegen, op.operand3, src2_fmt, sizeof(src2_fmt))
+        ) {
+            return;
         }
 
         emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
@@ -342,16 +408,11 @@ static void emit_mult(sf_codegen *codegen, sf_ir_operation op, const sf_stack_ma
 
         const char *reg = sf_register_string[sf_register_from_size(size, true)];
 
-        if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
-            size_t id = sf_codegen_literal_new_float(
-                &codegen->literals, op.operand3.value_type, op.operand3.immediate_value
-            );
-
-            if (id == SIZE_MAX) {
-                return;
-            }
-
-            snprintf(src2_fmt, sizeof(src2_fmt), "[rel fl_%zu]", id);
+        if (
+            !format_sse_operand(codegen, op.operand2, src1_fmt, sizeof(src1_fmt)) ||
+            !format_sse_operand(codegen, op.operand3, src2_fmt, sizeof(src2_fmt))
+        ) {
+            return;
         }
 
         emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
@@ -404,16 +465,11 @@ static void emit_div(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map
 
         const char *reg = sf_register_string[sf_register_from_size(size, true)];
 
-        if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
-            size_t id = sf_codegen_literal_new_float(
-                &codegen->literals, op.operand3.value_type, op.operand3.immediate_value
-            );
-
-            if (id == SIZE_MAX) {
-                return;
-            }
-
-            snprintf(src2_fmt, sizeof(src2_fmt), "[rel fl_%zu]", id);
+        if (
+            !format_sse_operand(codegen, op.operand2, src1_fmt, sizeof(src1_fmt)) ||
+            !format_sse_operand(codegen, op.operand3, src2_fmt, sizeof(src2_fmt))
+        ) {
+            return;
         }
 
         emitf(codegen, "\t%s %s, %s\n", move_instr, reg, src1_fmt);
@@ -583,78 +639,227 @@ static void emit_lshift(
 }
 
 static void emit_convert(
-    sf_codegen *codegen, sf_ir_operation op, const char *src_fmt, const char *dst_fmt
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
+) {
+    bool is_src_float = sf_type_kind_is_float(op.operand2.value_type);
+    bool is_dst_float = sf_type_kind_is_float(op.operand1.value_type);
+
+    if (is_src_float && is_dst_float) {
+        emit_convert_float_to_float(codegen, op, src_fmt, dst_fmt);
+    } else if (!is_src_float && is_dst_float) {
+        emit_convert_int_to_float(codegen, op, src_fmt, dst_fmt);
+    } else if (is_src_float && !is_dst_float) {
+        emit_convert_float_to_int(codegen, op, src_fmt, dst_fmt);
+    } else {
+        emit_convert_int_to_int(codegen, op, src_fmt, dst_fmt);
+    }
+}
+
+static void emit_convert_int_to_int(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
+) {
+    uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
+
+    const char *dst_reg = sf_register_string[sf_register_from_size(dst_size, false)];
+
+    emit_load_int(codegen, op, src_fmt);
+
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, dst_reg);
+}
+
+static void emit_convert_int_to_float(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
 ) {
     uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
     uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
 
-    bool src_is_float = sf_type_kind_is_float(op.operand2.value_type);
-    bool dst_is_float = sf_type_kind_is_float(op.operand1.value_type);
+    bool is_signed = sf_type_kind_is_signed(op.operand2.value_type);
 
-    const char *src_reg_str =
-        sf_register_string[sf_register_from_size(src_size, src_is_float)];
-    const char *dst_reg_str =
-        sf_register_string[sf_register_from_size(dst_size, dst_is_float)];
+    const char *rax = sf_register_string[sf_register_from_size(8, false)];
+    const char *dst_reg = sf_register_string[sf_register_from_size(dst_size, true)];
 
-    if (src_is_float && dst_is_float) {
-        const char *load_inst = src_size == 4 ? "movss" : "movsd";
-        const char *store_inst = dst_size == 4 ? "movss" : "movsd";
+    const char *convert_inst = sf_int_to_float_inst(dst_size);
 
-        char literal_src[64];
+    emit_load_int(codegen, op, src_fmt);
 
-        if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
-            size_t literal_id = sf_codegen_literal_new_float(
-                &codegen->literals, op.operand2.value_type, op.operand2.immediate_value
-            );
+    if (src_size == 8 && !is_signed) {
+        size_t label_id = next_convert_label();
 
-            if (literal_id == SIZE_MAX) {
-                return;
-            }
-
-            snprintf(literal_src, sizeof(literal_src), "[rel fl_%zu]", literal_id);
-
-            src_fmt = literal_src;
-        }
-
-        emitf(codegen, "\t%s %s, %s\n", load_inst, src_reg_str, src_fmt);
-
-        if (src_size != dst_size) {
-            const char *convert_inst = src_size == 4 ? "cvtss2sd" : "cvtsd2ss";
-
-            emitf(codegen, "\t%s %s, %s\n", convert_inst, dst_reg_str, src_reg_str);
-        }
-
-        emitf(codegen, "\t%s %s, %s\n", store_inst, dst_fmt, dst_reg_str);
-
-        return;
+        emitf(codegen, "\ttest rax, rax\n");
+        emitf(codegen, "\tjs ..@u64_big_%zu\n", label_id);
+        emitf(codegen, "\t%s %s, %s\n", convert_inst, dst_reg, rax);
+        emitf(codegen, "\tjmp ..@u64_end_%zu\n", label_id);
+        emitf(codegen, "..@u64_big_%zu:\n", label_id);
+        emitf(codegen, "\tmov rdx, rax\n");
+        emitf(codegen, "\tand edx, 1\n");
+        emitf(codegen, "\tshr rax, 1\n");
+        emitf(codegen, "\tor rax, rdx\n");
+        emitf(codegen, "\t%s %s, %s\n", convert_inst, dst_reg, rax);
+        emitf(
+            codegen,
+            "\t%s %s, %s\n",
+            dst_size == 4 ? "addss" : "addsd",
+            dst_reg,
+            dst_reg
+        );
+        emitf(codegen, "..@u64_end_%zu:\n", label_id);
+    } else {
+        emitf(codegen, "\t%s %s, %s\n", convert_inst, dst_reg, rax);
     }
 
-    if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE || src_size == dst_size) {
-        emitf(codegen, "\tmov %s, %s\n", dst_reg_str, src_fmt);
-        emitf(codegen, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
-        return;
+    emitf(
+        codegen,
+        "\t%s %s, %s\n",
+        sf_float_load_inst(dst_size),
+        dst_fmt,
+        dst_reg
+    );
+}
+
+static void emit_convert_float_to_int(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
+) {
+    uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
+    uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
+
+    bool is_signed = sf_type_kind_is_signed(op.operand1.value_type);
+
+    uint8_t work_size = dst_size == 8 || (dst_size == 4 && !is_signed) ? 8 : 4;
+
+    const char *src_reg = sf_register_string[sf_register_from_size(src_size, true)];
+    const char *work_reg = sf_register_string[sf_register_from_size(work_size, false)];
+    const char *dst_reg = sf_register_string[sf_register_from_size(dst_size, false)];
+
+    char literal_src[64];
+
+    if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
+        size_t literal_id = sf_codegen_literal_new_float(
+            &codegen->literals,
+            op.operand2.value_type,
+            op.operand2.immediate_value
+        );
+
+        if (literal_id == SIZE_MAX) return;
+
+        snprintf(
+            literal_src,
+            sizeof(literal_src),
+            "[rel fl_%zu]",
+            literal_id
+        );
+
+        src_fmt = literal_src;
     }
 
-    if (src_size < dst_size) {
-        bool is_signed = sf_type_kind_is_signed(op.operand2.value_type);
+    emitf(
+        codegen,
+        "\t%s %s, %s\n",
+        sf_float_load_inst(src_size),
+        src_reg,
+        src_fmt
+    );
 
-        if (is_signed && src_size == 4) {
-            emitf(codegen, "\tmovsxd %s, %s\n", dst_reg_str, src_fmt);
-        } else if (is_signed) {
-            emitf(codegen, "\tmovsx %s, %s\n", dst_reg_str, src_fmt);
-        } else if (src_size == 4) {
-            const char *eax = sf_register_string[SF_REGISTER_EAX];
-            emitf(codegen, "\tmov %s, %s\n", eax, src_fmt);
+    if (dst_size == 8 && !is_signed) {
+        size_t label_id = next_convert_label();
+
+        if (src_size == 4) {
+            emitf(codegen, "\tmov eax, 0x5F000000\n");
+            emitf(codegen, "\tmovd xmm1, eax\n");
         } else {
-            emitf(codegen, "\tmovzx %s, %s\n", dst_reg_str, src_fmt);
+            emitf(codegen, "\tmov rax, 0x43E0000000000000\n");
+            emitf(codegen, "\tmovq xmm1, rax\n");
         }
 
-        emitf(codegen, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
-        return;
+        emitf(codegen, "\t%s %s, xmm1\n", src_size == 4 ? "comiss" : "comisd", src_reg);
+        emitf(codegen, "\tjae ..@f2u_big_%zu\n", label_id);
+        emitf(codegen, "\t%s %s, %s\n", sf_float_to_int_inst(src_size), work_reg, src_reg);
+        emitf(codegen, "\tjmp ..@f2u_end_%zu\n", label_id);
+        emitf(codegen, "..@f2u_big_%zu:\n", label_id);
+        emitf(codegen, "\t%s %s, xmm1\n", src_size == 4 ? "subss" : "subsd", src_reg);
+        emitf(codegen, "\t%s %s, %s\n", sf_float_to_int_inst(src_size), work_reg, src_reg);
+        emitf(codegen, "\tbtc %s, 63\n", work_reg);
+        emitf(codegen, "..@f2u_end_%zu:\n", label_id);
+    } else {
+        emitf(
+            codegen,
+            "\t%s %s, %s\n",
+            sf_float_to_int_inst(src_size),
+            work_reg,
+            src_reg
+        );
     }
 
-    emitf(codegen, "\tmov %s, %s\n", src_reg_str, src_fmt);
-    emitf(codegen, "\tmov %s, %s\n", dst_fmt, dst_reg_str);
+    emitf(codegen, "\tmov %s, %s\n", dst_fmt, dst_reg);
+}
+
+static void emit_convert_float_to_float(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt,
+    const char *dst_fmt
+) {
+    uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
+    uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
+
+    const char *src_reg = sf_register_string[sf_register_from_size(src_size, true)];
+    const char *dst_reg = sf_register_string[sf_register_from_size(dst_size, true)];
+
+    char literal_src[64];
+
+    if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
+        size_t literal_id = sf_codegen_literal_new_float(
+            &codegen->literals,
+            op.operand2.value_type,
+            op.operand2.immediate_value
+        );
+
+        if (literal_id == SIZE_MAX) return;
+
+        snprintf(
+            literal_src,
+            sizeof(literal_src),
+            "[rel fl_%zu]",
+            literal_id
+        );
+
+        src_fmt = literal_src;
+    }
+
+    emitf(
+        codegen,
+        "\t%s %s, %s\n",
+        sf_float_load_inst(src_size),
+        src_reg, src_fmt
+    );
+
+    if (src_size != dst_size) {
+        emitf(
+            codegen,
+            "\t%s %s, %s\n",
+            sf_float_convert_inst(src_size, dst_size),
+            dst_reg, src_reg
+        );
+    }
+
+    emitf(
+        codegen,
+        "\t%s %s, %s\n",
+        sf_float_load_inst(dst_size),
+        dst_fmt,
+        dst_reg
+    );
 }
 
 static void emit_assign(
@@ -691,11 +896,9 @@ static void emit_relational(
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
     uint8_t size = sf_type_kind_width_bytes(op.operand2.value_type);
-    const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
-    load_large_immediate(codegen, op.operand3, size, src2_fmt, sizeof(src2_fmt));
-
-    bool is_signed = sf_type_kind_is_signed(op.operand2.value_type);
+    bool is_float = sf_type_kind_is_float(op.operand2.value_type);
+    bool is_signed = !is_float && sf_type_kind_is_signed(op.operand2.value_type);
 
     const char *set_instr = NULL;
 
@@ -735,9 +938,45 @@ static void emit_relational(
         }
     }
 
-    emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
-    emitf(codegen, "\tcmp %s, %s\n", reg_str, src2_fmt);
-    emitf(codegen, "\t%s al\n", set_instr);
+    if (is_float) {
+        if (!format_sse_operand(codegen, op.operand2, src1_fmt, sizeof(src1_fmt)) ||
+            !format_sse_operand(codegen, op.operand3, src2_fmt, sizeof(src2_fmt))) {
+            return;
+        }
+
+        const char *lhs = src1_fmt;
+        const char *rhs = src2_fmt;
+
+        if (op.opcode == SF_IR_OPCODE_RELATIONAL_LESS ||
+            op.opcode == SF_IR_OPCODE_RELATIONAL_LESS_EQUAL) {
+            lhs = src2_fmt;
+            rhs = src1_fmt;
+            set_instr = op.opcode == SF_IR_OPCODE_RELATIONAL_LESS ? "seta" : "setae";
+        }
+
+        const char *reg = sf_register_string[sf_register_from_size(size, true)];
+
+        emitf(codegen, "\t%s %s, %s\n", sf_float_load_inst(size), reg, lhs);
+        emitf(codegen, "\t%s %s, %s\n", size == 4 ? "ucomiss" : "ucomisd", reg, rhs);
+        emitf(codegen, "\t%s al\n", set_instr);
+
+        if (op.opcode == SF_IR_OPCODE_RELATIONAL_EQUAL) {
+            emitf(codegen, "\tsetnp cl\n");
+            emitf(codegen, "\tand al, cl\n");
+        } else if (op.opcode == SF_IR_OPCODE_RELATIONAL_NOT_EQUAL) {
+            emitf(codegen, "\tsetp cl\n");
+            emitf(codegen, "\tor al, cl\n");
+        }
+    } else {
+        const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
+
+        load_large_immediate(codegen, op.operand3, size, src2_fmt, sizeof(src2_fmt));
+
+        emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
+        emitf(codegen, "\tcmp %s, %s\n", reg_str, src2_fmt);
+        emitf(codegen, "\t%s al\n", set_instr);
+    }
+
     emitf(codegen, "\tmov %s, al\n", dst_fmt);
 }
 
@@ -1097,4 +1336,65 @@ static sf_stack_offset_size frame_size(const sf_stack_map *map) {
     stack_size = (stack_size + 15) / 16 * 16;
 
     return stack_size;
+}
+
+static const char *sf_float_load_inst(uint8_t size) {
+    return size == 4 ? "movss" : "movsd";
+}
+
+static const char *sf_float_convert_inst(uint8_t src, uint8_t dst) {
+    if (src == 4 && dst == 8)
+        return "cvtss2sd";
+
+    if (src == 8 && dst == 4)
+        return "cvtsd2ss";
+
+    return NULL;
+}
+
+static const char *sf_int_to_float_inst(uint8_t size) {
+    return size == 4 ? "cvtsi2ss" : "cvtsi2sd";
+}
+
+static const char *sf_float_to_int_inst(uint8_t size) {
+    return size == 4 ? "cvttss2si" : "cvttsd2si";
+}
+
+static size_t next_convert_label(void) {
+    static size_t label_id = 0;
+    return label_id++;
+}
+
+static void emit_load_int(
+    sf_codegen *codegen,
+    sf_ir_operation op,
+    const char *src_fmt
+) {
+    uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
+
+    bool is_signed = sf_type_kind_is_signed(op.operand2.value_type);
+
+    const char *eax = sf_register_string[sf_register_from_size(4, false)];
+    const char *rax = sf_register_string[sf_register_from_size(8, false)];
+    const char *src_reg = sf_register_string[sf_register_from_size(src_size, false)];
+
+    if (op.operand2.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
+        emitf(codegen, "\tmov %s, %s\n", src_reg, src_fmt);
+
+        if (src_size == 8) return;
+
+        src_fmt = src_reg;
+    }
+
+    if (src_size == 8) {
+        emitf(codegen, "\tmov %s, %s\n", rax, src_fmt);
+    } else if (src_size == 4 && is_signed) {
+        emitf(codegen, "\tmovsxd %s, %s\n", rax, src_fmt);
+    } else if (src_size == 4) {
+        emitf(codegen, "\tmov %s, %s\n", eax, src_fmt);
+    } else if (is_signed) {
+        emitf(codegen, "\tmovsx %s, %s\n", rax, src_fmt);
+    } else {
+        emitf(codegen, "\tmovzx %s, %s\n", eax, src_fmt);
+    }
 }
