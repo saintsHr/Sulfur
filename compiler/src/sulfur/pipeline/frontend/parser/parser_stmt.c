@@ -44,7 +44,11 @@ static bool path_followed_by_assign(const sf_parser *p);
 sf_ast_node *sf_parser_parse_top_level(sf_parser *p) {
     const sf_token *token = sf_parser_peek(p);
 
-    if (sf_token_is_fn(*token) || sf_token_is_qual(*token) || sf_token_is_attr(*token)) {
+    if (
+        sf_token_is_fn(*token) ||
+        sf_token_is_qual(*token) ||
+        sf_token_is_attr(*token)
+    ) {
         sf_ast_node *node = parse_decl(p);
 
         if (node == NULL) {
