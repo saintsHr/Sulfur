@@ -1364,6 +1364,7 @@ static const char *sf_float_load_inst(uint8_t size) {
 static const char *sf_float_convert_inst(uint8_t src, uint8_t dst) {
     if (src == 4 && dst == 8) return "cvtss2sd";
     if (src == 8 && dst == 4) return "cvtsd2ss";
+
     return NULL;
 }
 

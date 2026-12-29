@@ -11,11 +11,6 @@
 #include "sulfur/pipeline/frontend/lexer/token.h"
 
 typedef struct {
-    sf_token_type type;
-    const char *text;
-} sf_token_spelling;
-
-typedef struct {
     const char *input;
     const char *filename;
     size_t pos;
@@ -23,87 +18,6 @@ typedef struct {
     size_t col;
     sf_token_list list;
 } sf_lexer;
-
-static const sf_token_spelling k_symbols[] = {
-    {SF_TOKEN_TYPE_LEFT_SHIFT_EQUAL,  "<<="},
-    {SF_TOKEN_TYPE_RIGHT_SHIFT_EQUAL, ">>="},
-    {SF_TOKEN_TYPE_PLUS_PLUS,         "++" },
-    {SF_TOKEN_TYPE_MINUS_MINUS,       "--" },
-    {SF_TOKEN_TYPE_PLUS_EQUAL,        "+=" },
-    {SF_TOKEN_TYPE_MINUS_EQUAL,       "-=" },
-    {SF_TOKEN_TYPE_STAR_EQUAL,        "*=" },
-    {SF_TOKEN_TYPE_SLASH_EQUAL,       "/=" },
-    {SF_TOKEN_TYPE_AMP_EQUAL,         "&=" },
-    {SF_TOKEN_TYPE_PIPE_EQUAL,        "|=" },
-    {SF_TOKEN_TYPE_CARET_EQUAL,       "^=" },
-    {SF_TOKEN_TYPE_EQUAL_EQUAL,       "==" },
-    {SF_TOKEN_TYPE_BANG_EQUAL,        "!=" },
-    {SF_TOKEN_TYPE_LESS_EQUAL,        "<=" },
-    {SF_TOKEN_TYPE_GREATER_EQUAL,     ">=" },
-    {SF_TOKEN_TYPE_AMP_AMP,           "&&" },
-    {SF_TOKEN_TYPE_PIPE_PIPE,         "||" },
-    {SF_TOKEN_TYPE_LEFT_SHIFT,        "<<" },
-    {SF_TOKEN_TYPE_RIGHT_SHIFT,       ">>" },
-    {SF_TOKEN_TYPE_COLON_COLON,       "::" },
-    {SF_TOKEN_TYPE_PLUS,              "+"  },
-    {SF_TOKEN_TYPE_MINUS,             "-"  },
-    {SF_TOKEN_TYPE_STAR,              "*"  },
-    {SF_TOKEN_TYPE_SLASH,             "/"  },
-    {SF_TOKEN_TYPE_EQUAL,             "="  },
-    {SF_TOKEN_TYPE_BANG,              "!"  },
-    {SF_TOKEN_TYPE_LESS,              "<"  },
-    {SF_TOKEN_TYPE_GREATER,           ">"  },
-    {SF_TOKEN_TYPE_AMP,               "&"  },
-    {SF_TOKEN_TYPE_PIPE,              "|"  },
-    {SF_TOKEN_TYPE_CARET,             "^"  },
-    {SF_TOKEN_TYPE_TILDE,             "~"  },
-    {SF_TOKEN_TYPE_SEMICOLON,         ";"  },
-    {SF_TOKEN_TYPE_LPAREN,            "("  },
-    {SF_TOKEN_TYPE_RPAREN,            ")"  },
-    {SF_TOKEN_TYPE_LBRACE,            "{"  },
-    {SF_TOKEN_TYPE_RBRACE,            "}"  },
-    {SF_TOKEN_TYPE_COMMA,             ","  },
-    {SF_TOKEN_TYPE_DOT,               "."  },
-    {SF_TOKEN_TYPE_AT,                "@"  }
-};
-
-static const sf_token_spelling k_keywords[] = {
-    {SF_TOKEN_TYPE_KW_TRUE,      "true"     },
-    {SF_TOKEN_TYPE_KW_FALSE,     "false"    },
-
-    {SF_TOKEN_TYPE_KW_I8,        "i8"       },
-    {SF_TOKEN_TYPE_KW_I16,       "i16"      },
-    {SF_TOKEN_TYPE_KW_I32,       "i32"      },
-    {SF_TOKEN_TYPE_KW_I64,       "i64"      },
-
-    {SF_TOKEN_TYPE_KW_U8,        "u8"       },
-    {SF_TOKEN_TYPE_KW_U16,       "u16"      },
-    {SF_TOKEN_TYPE_KW_U32,       "u32"      },
-    {SF_TOKEN_TYPE_KW_U64,       "u64"      },
-
-    {SF_TOKEN_TYPE_KW_F32,       "f32"      },
-    {SF_TOKEN_TYPE_KW_F64,       "f64"      },
-
-    {SF_TOKEN_TYPE_KW_BOOL,      "bool"     },
-    {SF_TOKEN_TYPE_KW_VOID,      "void"     },
-
-    {SF_TOKEN_TYPE_KW_AS,        "as"       },
-
-    {SF_TOKEN_TYPE_KW_IF,        "if"       },
-    {SF_TOKEN_TYPE_KW_ELSE,      "else"     },
-    {SF_TOKEN_TYPE_KW_WHILE,     "while"    },
-
-    {SF_TOKEN_TYPE_KW_FN,        "fn"       },
-    {SF_TOKEN_TYPE_KW_RETURN,    "return"   },
-
-    {SF_TOKEN_TYPE_KW_MUT,       "mut"      },
-    {SF_TOKEN_TYPE_KW_PUB,       "pub"      },
-    {SF_TOKEN_TYPE_KW_EXTERN,    "extern"   },
-
-    {SF_TOKEN_TYPE_KW_IMPORT,    "import"   },
-
-    {SF_TOKEN_TYPE_KW_NAMESPACE, "namespace"}
-};
 
 static bool is_digit(char c);
 static bool is_space(char c);
@@ -208,14 +122,23 @@ const char *sf_lexer_token_type_name(sf_token_type type) {
         }
     }
 
-    const char *name =
-        find_spelling(k_symbols, sizeof(k_symbols) / sizeof(k_symbols[0]), type);
+    const char *name = find_spelling(
+        sf_token_symbols,
+        sizeof(sf_token_symbols) /
+        sizeof(sf_token_symbols[0]),
+        type
+    );
 
     if (name != NULL) {
         return name;
     }
 
-    name = find_spelling(k_keywords, sizeof(k_keywords) / sizeof(k_keywords[0]), type);
+    name = find_spelling(
+        sf_token_keywords,
+        sizeof(sf_token_keywords) /
+        sizeof(sf_token_keywords[0]),
+        type
+    );
 
     if (name != NULL) {
         return name;
@@ -584,9 +507,9 @@ static sf_token read_char(sf_lexer *lx) {
 }
 
 static sf_token_type resolve_keyword(const char *value) {
-    for (size_t i = 0; i < sizeof(k_keywords) / sizeof(k_keywords[0]); i++) {
-        if (strcmp(value, k_keywords[i].text) == 0) {
-            return k_keywords[i].type;
+    for (size_t i = 0; i < sizeof(sf_token_keywords) / sizeof(sf_token_keywords[0]); i++) {
+        if (strcmp(value, sf_token_keywords[i].text) == 0) {
+            return sf_token_keywords[i].type;
         }
     }
 
@@ -594,9 +517,9 @@ static sf_token_type resolve_keyword(const char *value) {
 }
 
 static const sf_token_spelling *find_symbol(const char *text) {
-    for (size_t i = 0; i < sizeof(k_symbols) / sizeof(k_symbols[0]); i++) {
-        if (strncmp(text, k_symbols[i].text, strlen(k_symbols[i].text)) == 0) {
-            return &k_symbols[i];
+    for (size_t i = 0; i < sizeof(sf_token_symbols) / sizeof(sf_token_symbols[0]); i++) {
+        if (strncmp(text, sf_token_symbols[i].text, strlen(sf_token_symbols[i].text)) == 0) {
+            return &sf_token_symbols[i];
         }
     }
 
