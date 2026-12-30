@@ -27,6 +27,8 @@ static sf_ast_node *parse_while(sf_parser *p);
 static sf_ast_node *parse_return(sf_parser *p);
 static sf_ast_node *parse_block(sf_parser *p);
 static sf_ast_node *parse_namespace(sf_parser *p);
+static sf_ast_node *parse_struct(sf_parser *p);
+static sf_ast_node *parse_struct_field(sf_parser *p);
 
 static sf_qualifiers parse_qualifiers(sf_parser *p);
 static sf_attributes parse_attributes(sf_parser *p);
@@ -46,6 +48,7 @@ sf_ast_node *sf_parser_parse_top_level(sf_parser *p) {
 
     if (
         sf_token_is_fn(*token) ||
+        sf_token_is_struct(*token) ||
         sf_token_is_qual(*token) ||
         sf_token_is_attr(*token)
     ) {
@@ -194,6 +197,10 @@ static sf_ast_node *parse_decl(sf_parser *p) {
 
     if (sf_token_is_fn(*token)) {
         return parse_func_decl(p, quals, attr);
+    }
+
+    if (sf_token_is_struct(*token)) {
+        return parse_struct(p);
     }
 
     if (sf_token_is_type(*token)) {
@@ -632,6 +639,87 @@ static sf_ast_node *parse_namespace(sf_parser *p) {
     sf_parser_expect(p, SF_TOKEN_TYPE_RBRACE);
 
     return (sf_ast_node *)ns;
+}
+
+static sf_ast_node *parse_struct(sf_parser *p) {
+    sf_parser_advance(p);
+
+    const sf_token *token_ident = sf_parser_expect_identifier(
+        p, "a struct name", "Struct names are identifiers."
+    );
+
+    if (token_ident == NULL) {
+        return NULL;
+    }
+
+    sf_ast_node_struct *st = sf_ast_node_new_struct(
+        p->arena,
+        token_ident->value,
+        token_ident->span
+    );
+
+    if (st == NULL) {
+        return NULL;
+    }
+
+    if (!sf_parser_expect(p, SF_TOKEN_TYPE_LBRACE)) {
+        return NULL;
+    }
+
+    while (
+        sf_parser_peek(p)->type != SF_TOKEN_TYPE_RBRACE &&
+        sf_parser_peek(p)->type != SF_TOKEN_TYPE_EOF
+    ) {
+        size_t start = p->current;
+
+        sf_ast_node_struct_field *field = (sf_ast_node_struct_field *)parse_struct_field(p);
+
+        if (field == NULL) {
+            sf_parser_recover_statement(p);
+
+            if (p->current == start) {
+                sf_parser_advance(p);
+            }
+
+            continue;
+        }
+
+        sf_ast_node_struct_add_field(p->arena, st, field);
+    }
+
+    if (!sf_parser_expect(p, SF_TOKEN_TYPE_RBRACE)) {
+        return NULL;
+    }
+
+    return (sf_ast_node *)st;
+}
+
+static sf_ast_node *parse_struct_field(sf_parser *p) {
+    sf_type_kind type;
+
+    if (!sf_parser_expect_type(p, &type, "a type keyword", "Use any type keyword.")) {
+        sf_parser_recover_statement(p);
+        return NULL;
+    }
+
+    const sf_token *name_token = sf_parser_expect_identifier(
+        p, "an identifier",
+        "Field names cannot be reserved keywords, symbols, or numbers."
+    );
+
+    if (name_token == NULL) {
+        sf_parser_recover_statement(p);
+        return NULL;
+    }
+
+    if (!sf_parser_expect(p, SF_TOKEN_TYPE_SEMICOLON)) {
+        sf_parser_recover_statement(p);
+        return NULL;
+    }
+
+    return (sf_ast_node *)sf_ast_node_new_struct_field(
+        p->arena, name_token->value, type, name_token->span
+    );
 }
 
 static sf_qualifiers parse_qualifiers(sf_parser *p) {

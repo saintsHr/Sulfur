@@ -79,6 +79,7 @@ typedef enum sf_token_type {
     SF_TOKEN_TYPE_KW_EXTERN,
     SF_TOKEN_TYPE_KW_IMPORT,
     SF_TOKEN_TYPE_KW_NAMESPACE,
+    SF_TOKEN_TYPE_KW_STRUCT,
     SF_TOKEN_TYPE_EOF
 } sf_token_type;
 
@@ -167,7 +168,8 @@ static const sf_token_spelling sf_token_keywords[] = {
     {SF_TOKEN_TYPE_KW_PUB, "pub"},
     {SF_TOKEN_TYPE_KW_EXTERN, "extern"},
     {SF_TOKEN_TYPE_KW_IMPORT, "import"},
-    {SF_TOKEN_TYPE_KW_NAMESPACE, "namespace"}
+    {SF_TOKEN_TYPE_KW_NAMESPACE, "namespace"},
+    {SF_TOKEN_TYPE_KW_STRUCT, "struct"}
 };
 
 void sf_token_list_print(const sf_token_list *list);
@@ -184,6 +186,7 @@ bool sf_token_is_qual(sf_token token);
 bool sf_token_is_attr(sf_token token);
 bool sf_token_is_import(sf_token token);
 bool sf_token_is_namespace(sf_token token);
+bool sf_token_is_struct(sf_token token);
 bool sf_token_is_assign(sf_token token);
 sf_type_kind sf_token_to_type(sf_token token);
 sf_operation_type sf_token_to_binary_op(sf_token token);

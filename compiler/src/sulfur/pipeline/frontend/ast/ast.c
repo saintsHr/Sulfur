@@ -33,6 +33,7 @@ static void print_func_call_node(const sf_ast_node_func_call *node, size_t inden
 static void print_return_node(const sf_ast_node_return *node, size_t indent);
 static void print_import_node(const sf_ast_node_import *node, size_t indent);
 static void print_namespace_node(const sf_ast_node_namespace *node, size_t indent);
+static void print_struct_node(const sf_ast_node_struct *node, size_t indent);
 
 void sf_ast_print(const sf_ast_node *root) {
     print_node(root, 0);
@@ -131,6 +132,23 @@ void sf_ast_node_namespace_add_item(
 
     ns->items = items;
     ns->items[ns->item_count++] = item;
+}
+
+void sf_ast_node_struct_add_field(
+    sf_arena *arena,
+    sf_ast_node_struct *st,
+    sf_ast_node_struct_field *field
+) {
+    sf_ast_node_struct_field **fields = sf_arena_grow_one(
+        arena, st->fields, st->field_count, &st->field_capacity, sizeof(sf_ast_node *)
+    );
+
+    if (fields == NULL) {
+        return;
+    }
+
+    st->fields = fields;
+    st->fields[st->field_count++] = field;
 }
 
 sf_ast_node_program *sf_ast_node_new_program(sf_arena *arena) {
@@ -365,6 +383,50 @@ sf_ast_node_namespace *sf_ast_node_new_namespace(sf_arena *arena, sf_span span) 
     return node;
 }
 
+sf_ast_node_struct_field *sf_ast_node_new_struct_field(
+    sf_arena *arena,
+    const char* name,
+    sf_type_kind type,
+    sf_span span
+) {
+    sf_ast_node_struct_field *node = new_node(
+        arena,
+        sizeof(sf_ast_node_struct_field),
+        SF_AST_NODE_TYPE_STRUCT_FIELD,
+        span
+    );
+
+    if (node == NULL) {
+        return NULL;
+    }
+
+    node->name = name;
+    node->type = type;
+
+    return node;
+}
+
+sf_ast_node_struct *sf_ast_node_new_struct(
+    sf_arena *arena,
+    const char* name,
+    sf_span span
+) {
+    sf_ast_node_struct *node = new_node(
+        arena,
+        sizeof(sf_ast_node_struct),
+        SF_AST_NODE_TYPE_STRUCT,
+        span
+    );
+
+    if (node == NULL) {
+        return NULL;
+    }
+
+    node->name = name;
+
+    return node;
+}
+
 static void print_indent(size_t indent) {
     for (size_t i = 0; i < indent; i++) {
         printf("  ");
@@ -435,6 +497,10 @@ static void print_node(const sf_ast_node *node, size_t indent) {
         }
         case SF_AST_NODE_TYPE_NAMESPACE: {
             print_namespace_node((const sf_ast_node_namespace *)node, indent);
+            break;
+        }
+        case SF_AST_NODE_TYPE_STRUCT: {
+            print_struct_node((const sf_ast_node_struct *)node, indent);
             break;
         }
 
@@ -613,14 +679,29 @@ static void print_import_node(const sf_ast_node_import *node, size_t indent) {
     printf("Import %s\n", node->path);
 }
 
-static void print_namespace_node(const sf_ast_node_namespace *ns, size_t indent) {
+static void print_namespace_node(const sf_ast_node_namespace *node, size_t indent) {
     print_indent(indent);
     printf("Namespace ");
-    print_path(&ns->path);
+    print_path(&node->path);
     printf("\n");
 
-    for (size_t i = 0; i < ns->item_count; i++) {
-        print_node(ns->items[i], indent + 1);
+    for (size_t i = 0; i < node->item_count; i++) {
+        print_node(node->items[i], indent + 1);
+    }
+}
+
+static void print_struct_node(const sf_ast_node_struct *node, size_t indent) {
+    print_indent(indent);
+    printf("Struct %s", node->name);
+    printf("\n");
+
+    for (size_t i = 0; i < node->field_count; i++) {
+        print_indent(indent + 2);
+        printf(
+            "%s %s\n",
+            sf_type_kind_name[node->fields[i]->type],
+            node->fields[i]->name
+        );
     }
 }
 

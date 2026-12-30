@@ -30,7 +30,9 @@ typedef enum sf_ast_node_type {
     SF_AST_NODE_TYPE_FUNC_CALL,
     SF_AST_NODE_TYPE_RETURN,
     SF_AST_NODE_TYPE_IMPORT,
-    SF_AST_NODE_TYPE_NAMESPACE
+    SF_AST_NODE_TYPE_NAMESPACE,
+    SF_AST_NODE_TYPE_STRUCT_FIELD,
+    SF_AST_NODE_TYPE_STRUCT
 } sf_ast_node_type;
 
 typedef struct sf_ast_node {
@@ -151,6 +153,20 @@ typedef struct sf_ast_node_namespace {
     size_t item_capacity;
 } sf_ast_node_namespace;
 
+typedef struct sf_ast_node_struct_field {
+    sf_ast_node base;
+    const char *name;
+    sf_type_kind type;
+} sf_ast_node_struct_field;
+
+typedef struct sf_ast_node_struct {
+    sf_ast_node base;
+    const char *name;
+    sf_ast_node_struct_field **fields;
+    size_t field_count;
+    size_t field_capacity;
+} sf_ast_node_struct;
+
 typedef struct sf_ast_node_program {
     sf_ast_node base;
     sf_ast_node **statements;
@@ -180,6 +196,12 @@ void sf_ast_node_func_call_add_argument(
 void sf_ast_node_namespace_add_item(
     sf_arena *arena, sf_ast_node_namespace *ns, sf_ast_node *item
 );
+void sf_ast_node_struct_add_field(
+    sf_arena *arena,
+    sf_ast_node_struct *st,
+    sf_ast_node_struct_field *field
+);
+
 sf_ast_node_program *sf_ast_node_new_program(sf_arena *arena);
 sf_ast_node_block *sf_ast_node_new_block(sf_arena *arena, sf_span span);
 sf_ast_node_literal *sf_ast_node_new_literal(
@@ -224,3 +246,14 @@ sf_ast_node_import *sf_ast_node_new_import(
     sf_arena *arena, const char *path, sf_span span
 );
 sf_ast_node_namespace *sf_ast_node_new_namespace(sf_arena *arena, sf_span span);
+sf_ast_node_struct_field *sf_ast_node_new_struct_field(
+    sf_arena *arena,
+    const char* name,
+    sf_type_kind type,
+    sf_span span
+);
+sf_ast_node_struct *sf_ast_node_new_struct(
+    sf_arena *arena,
+    const char* name,
+    sf_span span
+);
