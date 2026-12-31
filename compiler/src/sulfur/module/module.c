@@ -156,6 +156,7 @@ static void resolve_import(
         .analysis = SF_MODULE_ANALYSIS_PENDING,
         .ast = NULL,
         .funcs = {0},
+        .structs = {0},
         .name = import->path
     };
 

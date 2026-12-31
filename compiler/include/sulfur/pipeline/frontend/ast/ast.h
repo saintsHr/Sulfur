@@ -162,6 +162,8 @@ typedef struct sf_ast_node_struct_field {
 typedef struct sf_ast_node_struct {
     sf_ast_node base;
     const char *name;
+    sf_qualifiers qualifiers;
+    sf_attributes attributes;
     sf_ast_node_struct_field **fields;
     size_t field_count;
     size_t field_capacity;
@@ -255,5 +257,7 @@ sf_ast_node_struct_field *sf_ast_node_new_struct_field(
 sf_ast_node_struct *sf_ast_node_new_struct(
     sf_arena *arena,
     const char* name,
+    sf_qualifiers qualifiers,
+    sf_attributes attributes,
     sf_span span
 );

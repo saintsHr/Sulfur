@@ -167,6 +167,70 @@ const char *sf_symbol_func_table_find_closest(
     return best_candidate;
 }
 
+void sf_symbol_struct_table_init(sf_symbol_struct_table *table) {
+    table->structs = NULL;
+    table->capacity = 0;
+    table->count = 0;
+}
+
+sf_symbol_struct *sf_symbol_struct_table_lookup(
+    sf_symbol_struct_table *table,
+    const char *name
+) {
+    for (size_t i = 0; i < table->count; i++) {
+        if (strcmp(table->structs[i].name, name) == 0) {
+            return &table->structs[i];
+        }
+    }
+
+    return NULL;
+}
+
+void sf_symbol_struct_table_free(sf_symbol_struct_table *table) {
+    free(table->structs);
+
+    table->structs = NULL;
+    table->count = 0;
+    table->capacity = 0;
+}
+
+bool sf_symbol_struct_table_insert(
+    sf_symbol_struct_table *table,
+    sf_symbol_struct st,
+    const char *filename
+) {
+    sf_symbol_struct *existing =
+        sf_symbol_struct_table_lookup(table, st.name);
+
+    if (existing != NULL) {
+        sf_log(
+            "Redefinition",
+            "Struct '%s' is already declared.",
+            "Rename the struct, or remove the duplicate declaration.",
+            filename,
+            SF_LOG_CODE_SEMANTIC_REDEFINITION,
+            st.span,
+            SF_LOG_SEVERITY_ERROR,
+            st.name
+        );
+
+        return false;
+    }
+
+    if (table->count >= table->capacity) {
+        table->capacity = table->capacity == 0 ? 8 : table->capacity * 2;
+
+        table->structs = realloc(
+            table->structs,
+            table->capacity * sizeof(sf_symbol_struct)
+        );
+    }
+
+    table->structs[table->count++] = st;
+
+    return true;
+}
+
 static bool has_same_name(sf_symbol_func a, sf_symbol_func b) {
     if (strcmp(a.name, b.name) == 0) {
         return true;

@@ -409,6 +409,8 @@ sf_ast_node_struct_field *sf_ast_node_new_struct_field(
 sf_ast_node_struct *sf_ast_node_new_struct(
     sf_arena *arena,
     const char* name,
+    sf_qualifiers qualifiers,
+    sf_attributes attributes,
     sf_span span
 ) {
     sf_ast_node_struct *node = new_node(
@@ -423,6 +425,8 @@ sf_ast_node_struct *sf_ast_node_new_struct(
     }
 
     node->name = name;
+    node->qualifiers = qualifiers;
+    node->attributes = attributes;
 
     return node;
 }

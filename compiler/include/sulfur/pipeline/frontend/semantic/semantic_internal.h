@@ -17,6 +17,7 @@ typedef struct {
     sf_scope *scope;
     sf_namespace_stack ns;
     sf_symbol_func_table *funcs;
+    sf_symbol_struct_table *structs;
     sf_ast_node_func_decl *current_func;
     const char *filename;
     sf_arena *arena;

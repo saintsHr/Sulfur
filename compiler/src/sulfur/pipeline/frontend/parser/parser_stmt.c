@@ -27,7 +27,7 @@ static sf_ast_node *parse_while(sf_parser *p);
 static sf_ast_node *parse_return(sf_parser *p);
 static sf_ast_node *parse_block(sf_parser *p);
 static sf_ast_node *parse_namespace(sf_parser *p);
-static sf_ast_node *parse_struct(sf_parser *p);
+static sf_ast_node *parse_struct(sf_parser *p, sf_qualifiers qualifiers, sf_attributes attr);
 static sf_ast_node *parse_struct_field(sf_parser *p);
 
 static sf_qualifiers parse_qualifiers(sf_parser *p);
@@ -200,7 +200,7 @@ static sf_ast_node *parse_decl(sf_parser *p) {
     }
 
     if (sf_token_is_struct(*token)) {
-        return parse_struct(p);
+        return parse_struct(p, quals, attr);
     }
 
     if (sf_token_is_type(*token)) {
@@ -641,7 +641,7 @@ static sf_ast_node *parse_namespace(sf_parser *p) {
     return (sf_ast_node *)ns;
 }
 
-static sf_ast_node *parse_struct(sf_parser *p) {
+static sf_ast_node *parse_struct(sf_parser *p, sf_qualifiers qualifiers, sf_attributes attr) {
     sf_parser_advance(p);
 
     const sf_token *token_ident = sf_parser_expect_identifier(
@@ -655,6 +655,8 @@ static sf_ast_node *parse_struct(sf_parser *p) {
     sf_ast_node_struct *st = sf_ast_node_new_struct(
         p->arena,
         token_ident->value,
+        qualifiers,
+        attr,
         token_ident->span
     );
 

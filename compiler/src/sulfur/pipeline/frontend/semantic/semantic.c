@@ -20,6 +20,7 @@
 #include "sulfur/shared/type.h"
 
 static void analyze_statement(sf_semantic *semantic, sf_ast_node *node);
+
 static void analyze_var_decl(sf_semantic *semantic, sf_ast_node_var_decl *var);
 static void analyze_var_assign(sf_semantic *semantic, sf_ast_node_var_assign *asg);
 static void analyze_block(sf_semantic *semantic, sf_ast_node_block *block);
@@ -28,6 +29,7 @@ static void analyze_while(sf_semantic *semantic, sf_ast_node_while *while_stmt);
 static void analyze_func_decl(sf_semantic *semantic, sf_ast_node_func_decl *func);
 static void analyze_return(sf_semantic *semantic, sf_ast_node_return *ret);
 static void analyze_namespace(sf_semantic *semantic, sf_ast_node_namespace *ns);
+static void analyze_struct(sf_semantic *semantic, sf_ast_node_struct *st);
 
 static bool analyze_var_sym_qual(sf_semantic *semantic, sf_symbol_var sym);
 static bool analyze_func_sym_qual(sf_semantic *semantic, sf_symbol_func sym);
@@ -36,9 +38,14 @@ static bool analyze_var_sym_attr(sf_semantic *semantic, sf_symbol_var sym);
 static bool analyze_func_sym_attr(sf_semantic *semantic, sf_symbol_func sym);
 
 static bool analyze_program(
-    sf_arena *arena, sf_module_list *modules, sf_ast_node_program *program,
-    const char *filename, sf_symbol_func_table *funcs,
-    const sf_compilation_options *options, bool is_root
+    sf_arena *arena,
+    sf_module_list *modules,
+    sf_ast_node_program *program,
+    const char *filename,
+    sf_symbol_func_table *funcs,
+    sf_symbol_struct_table *structs,
+    const sf_compilation_options *options,
+    bool is_root
 );
 static bool analyze_module(
     sf_arena *arena, sf_module_list *modules, size_t index,
@@ -67,17 +74,28 @@ bool sf_semantic_run(
     const sf_compilation_options *options, sf_module_list *modules
 ) {
     sf_symbol_func_table funcs;
+    sf_symbol_struct_table structs;
     sf_symbol_func_table_init(&funcs);
+    sf_symbol_struct_table_init(&structs);
 
     bool ok = analyze_program(
-        arena, modules, program, filename, &funcs, options, !options->is_module
+        arena,
+        modules,
+        program,
+        filename,
+        &funcs,
+        &structs,
+        options,
+        !options->is_module
     );
 
     sf_symbol_func_table_free(&funcs);
+    sf_symbol_struct_table_free(&structs);
 
     for (size_t i = 0; i < modules->module_count; i++) {
         if (modules->modules[i].analysis != SF_MODULE_ANALYSIS_PENDING) {
             sf_symbol_func_table_free(&modules->modules[i].funcs);
+            sf_symbol_struct_table_free(&modules->modules[i].structs);
         }
     }
 
@@ -85,17 +103,24 @@ bool sf_semantic_run(
 }
 
 static bool analyze_program(
-    sf_arena *arena, sf_module_list *modules, sf_ast_node_program *program,
-    const char *filename, sf_symbol_func_table *funcs,
-    const sf_compilation_options *options, bool is_root
+    sf_arena *arena,
+    sf_module_list *modules,
+    sf_ast_node_program *program,
+    const char *filename,
+    sf_symbol_func_table *funcs,
+    sf_symbol_struct_table *structs,
+    const sf_compilation_options *options,
+    bool is_root
 ) {
     sf_scope scope;
+
     sf_scope_init(&scope);
     sf_scope_push(&scope);
 
     sf_semantic semantic = {
         .scope = &scope,
         .funcs = funcs,
+        .structs = structs,
         .current_func = NULL,
         .filename = filename,
         .arena = arena,
@@ -168,10 +193,19 @@ static bool analyze_module(
     }
 
     mod->analysis = SF_MODULE_ANALYSIS_IN_PROGRESS;
+
     sf_symbol_func_table_init(&mod->funcs);
+    sf_symbol_struct_table_init(&mod->structs);
 
     bool ok = analyze_program(
-        arena, modules, mod->ast, mod->filename, &mod->funcs, options, false
+        arena,
+        modules,
+        mod->ast,
+        mod->filename,
+        &mod->funcs,
+        &mod->structs,
+        options,
+        false
     );
 
     mod->analysis = ok ? SF_MODULE_ANALYSIS_DONE : SF_MODULE_ANALYSIS_FAILED;
@@ -191,6 +225,18 @@ static void import_public_symbols(sf_semantic *semantic, const sf_module *dep) {
         sym.defined = true;
 
         sf_symbol_func_table_insert(semantic->funcs, sym, semantic->filename);
+    }
+
+    for (size_t i = 0; i < dep->structs.count; i++) {
+        const sf_symbol_struct *src = &dep->structs.structs[i];
+
+        if (!src->qualifiers.is_public) {
+            continue;
+        }
+
+        sf_symbol_struct sym = *src;
+
+        sf_symbol_struct_table_insert(semantic->structs, sym, semantic->filename);
     }
 }
 
@@ -252,6 +298,11 @@ static void analyze_statement(sf_semantic *semantic, sf_ast_node *node) {
             analyze_namespace(semantic, (sf_ast_node_namespace *)node);
             break;
         }
+        case SF_AST_NODE_TYPE_STRUCT: {
+            analyze_struct(semantic, (sf_ast_node_struct *)node);
+            break;
+        }
+
         default: {
             sf_semantic_run_expr(semantic, node, SF_TYPE_KIND_UNRESOLVED);
 
@@ -965,6 +1016,7 @@ static void analyze_namespace(sf_semantic *semantic, sf_ast_node_namespace *ns) 
 
         switch (item->type) {
             case SF_AST_NODE_TYPE_FUNC_DECL:
+            case SF_AST_NODE_TYPE_STRUCT:
             case SF_AST_NODE_TYPE_NAMESPACE: {
                 analyze_statement(semantic, item);
                 break;
@@ -984,4 +1036,124 @@ static void analyze_namespace(sf_semantic *semantic, sf_ast_node_namespace *ns) 
     }
 
     semantic->ns.depth = saved_depth;
+}
+
+static void analyze_struct(
+    sf_semantic *semantic,
+    sf_ast_node_struct *st
+) {
+    if (st->qualifiers.is_mutable) {
+        sf_log(
+            "Invalid Qualifier",
+            "Struct '%s' cannot be mutable.",
+            "Remove the 'mut' qualifier from the struct declaration.",
+            semantic->filename,
+            SF_LOG_CODE_SEMANTIC_INVALID_QUALIFIER,
+            st->base.span,
+            SF_LOG_SEVERITY_ERROR,
+            st->name
+        );
+
+        return;
+    }
+
+    if (st->qualifiers.is_extern) {
+        sf_log(
+            "Invalid Qualifier",
+            "Struct '%s' cannot be extern.",
+            "Remove the 'extern' qualifier from the struct declaration.",
+            semantic->filename,
+            SF_LOG_CODE_SEMANTIC_INVALID_QUALIFIER,
+            st->base.span,
+            SF_LOG_SEVERITY_ERROR,
+            st->name
+        );
+
+        return;
+    }
+
+    if (st->attributes.no_mangle) {
+        sf_log(
+            "Invalid Attribute",
+            "Structs cannot have 'no_mangle' attribute.",
+            "Remove the 'no_mangle' attribute from the struct declaration.",
+            semantic->filename,
+            SF_LOG_CODE_SEMANTIC_INVALID_ATTRIBUTE,
+            st->base.span,
+            SF_LOG_SEVERITY_ERROR,
+            st->name
+        );
+
+        return;
+    }
+
+    for (size_t i = 0; i < st->field_count; i++) {
+        for (size_t j = i + 1; j < st->field_count; j++) {
+            if (
+                strcmp(
+                    st->fields[i]->name,
+                    st->fields[j]->name
+                ) == 0
+            ) {
+                sf_log(
+                    "Field Redeclaration",
+                    "Redeclaration of field '%s' in struct '%s'.",
+                    "Remove all duplicated fields from struct.",
+                    semantic->filename,
+                    SF_LOG_CODE_SEMANTIC_REDECLARATION,
+                    st->fields[i]->base.span,
+                    SF_LOG_SEVERITY_ERROR,
+                    st->fields[i]->name,
+                    st->name
+                );
+            }
+        }
+    }
+
+    char qname[SF_NS_QNAME_MAX];
+
+    sf_path_segment self = {
+        .span = st->base.span,
+        .name = st->name
+    };
+
+    if (
+        !sf_namespace_format(
+            qname,
+            sizeof(qname),
+            &semantic->ns,
+            semantic->ns.depth,
+            &self,
+            1
+        )
+    ) {
+        sf_log(
+            "Name too Long",
+            "The qualified name of struct '%s' is too long.",
+            "Shorten the struct or namespace names.",
+            semantic->filename,
+            SF_LOG_CODE_SEMANTIC_NAME_TOO_LONG,
+            st->base.span,
+            SF_LOG_SEVERITY_ERROR,
+            st->name
+        );
+
+        return;
+    }
+
+    char *qualified = sf_string_dup_arena(
+        semantic->arena,
+        qname
+    );
+
+    sf_symbol_struct sym = {
+        .name = qualified,
+        .span = st->base.span,
+        .qualifiers = st->qualifiers,
+        .attributes = st->attributes,
+        .fields = *st->fields,
+        .field_count = st->field_count
+    };
+
+    sf_symbol_struct_table_insert(semantic->structs, sym, semantic->filename);
 }

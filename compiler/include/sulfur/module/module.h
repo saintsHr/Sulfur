@@ -24,6 +24,7 @@ typedef struct sf_module {
     const char *name;
     sf_module_analysis analysis;
     sf_symbol_func_table funcs;
+    sf_symbol_struct_table structs;
 } sf_module;
 
 typedef struct sf_module_list {
