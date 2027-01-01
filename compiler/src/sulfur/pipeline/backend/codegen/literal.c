@@ -3,7 +3,7 @@
 #include <string.h>
 
 size_t sf_codegen_literal_new_float(
-    sf_codegen_literal_list *list, sf_type_kind type, const char *value
+    sf_codegen_literal_list *list, sf_type_primitive type, const char *value
 ) {
     for (size_t i = 0; i < list->float_literal_count; i++) {
         sf_codegen_literal_float *literal = &list->float_literals[i];

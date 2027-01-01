@@ -6,7 +6,7 @@
 #include <stddef.h>
 
 typedef struct sf_parameter {
-    sf_type_kind type;
+    sf_type_primitive type;
     const char *name;
     size_t id;
     sf_qualifiers qualifiers;

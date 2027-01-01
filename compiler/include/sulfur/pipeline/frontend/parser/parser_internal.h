@@ -25,7 +25,7 @@ const sf_token *sf_parser_expect_identifier(
     sf_parser *p, const char *expected, const char *hint
 );
 bool sf_parser_expect_type(
-    sf_parser *p, sf_type_kind *type, const char *expected, const char *hint
+    sf_parser *p, sf_type_primitive *type, const char *expected, const char *hint
 );
 void sf_parser_report_unexpected(
     const sf_parser *p, const sf_token *got, const char *expected, const char *hint

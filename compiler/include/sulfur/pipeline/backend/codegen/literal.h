@@ -5,7 +5,7 @@
 
 typedef struct {
     size_t id;
-    sf_type_kind type;
+    sf_type_primitive type;
     const char *value;
 } sf_codegen_literal_float;
 
@@ -16,7 +16,7 @@ typedef struct {
 } sf_codegen_literal_list;
 
 size_t sf_codegen_literal_new_float(
-    sf_codegen_literal_list *list, sf_type_kind type, const char *value
+    sf_codegen_literal_list *list, sf_type_primitive type, const char *value
 );
 
 void sf_codegen_literal_list_free(sf_codegen_literal_list *list);

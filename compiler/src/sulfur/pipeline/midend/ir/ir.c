@@ -24,8 +24,8 @@ static void emit(
 static sf_ir_context context_from_function(sf_ir_function *function);
 
 static sf_ir_operand new_label(sf_ir_program *program);
-static sf_ir_operand new_temporary(sf_ir_context *context, sf_type_kind type);
-static sf_ir_operand new_immediate(sf_type_kind type, const char *value);
+static sf_ir_operand new_temporary(sf_ir_context *context, sf_type_primitive type);
+static sf_ir_operand new_immediate(sf_type_primitive type, const char *value);
 
 static void add_function(
     sf_arena *arena, sf_ir_program *program, sf_ir_function function
@@ -140,7 +140,7 @@ void sf_ir_print(const sf_ir_program *program) {
             }
         }
 
-        printf(") %s", sf_type_kind_name[func->return_type]);
+        printf(") %s", sf_type_primitive_name[func->return_type]);
         if (func->operation_count > 0) {
             printf(":");
         }
@@ -196,7 +196,7 @@ static sf_ir_context context_from_function(sf_ir_function *function) {
     };
 }
 
-static sf_ir_operand new_temporary(sf_ir_context *context, sf_type_kind type) {
+static sf_ir_operand new_temporary(sf_ir_context *context, sf_type_primitive type) {
     sf_ir_operand op = {0};
     op.type = SF_IR_OPERAND_TYPE_TEMPORARY;
     op.value_type = type;
@@ -208,13 +208,13 @@ static sf_ir_operand new_temporary(sf_ir_context *context, sf_type_kind type) {
 static sf_ir_operand new_label(sf_ir_program *program) {
     sf_ir_operand op = {0};
     op.type = SF_IR_OPERAND_TYPE_LABEL;
-    op.value_type = SF_TYPE_KIND_UNRESOLVED;
+    op.value_type = SF_TYPE_PRIMITIVE_UNRESOLVED;
     op.label_id = program->next_label++;
 
     return op;
 }
 
-static sf_ir_operand new_immediate(sf_type_kind type, const char *value) {
+static sf_ir_operand new_immediate(sf_type_primitive type, const char *value) {
     sf_ir_operand op = {0};
     op.type = SF_IR_OPERAND_TYPE_IMMEDIATE;
     op.value_type = type;
@@ -436,7 +436,7 @@ static void generate_function(
 
         generate_statement(arena, &ctx, program, func->body);
 
-        if (func->return_type == SF_TYPE_KIND_VOID && !ends_with_return(&func_ir)) {
+        if (func->return_type == SF_TYPE_PRIMITIVE_VOID && !ends_with_return(&func_ir)) {
             emit(
                 arena, &ctx, SF_IR_OPCODE_RETURN, k_no_operand, k_no_operand, k_no_operand
             );
@@ -533,7 +533,7 @@ static sf_ir_operand generate_increment(
     sf_ir_operand variable = generate_expression(arena, context, un->operand);
     sf_ir_operand updated = new_temporary(context, un->base.resolved);
 
-    sf_ir_operand one = sf_type_kind_is_float(un->base.resolved) ?
+    sf_ir_operand one = sf_type_primitive_is_float(un->base.resolved) ?
                             new_immediate(un->base.resolved, "1.0") :
                             new_immediate(un->base.resolved, "1");
 
@@ -599,15 +599,15 @@ static void print_operand(sf_ir_operand op) {
             break;
         }
         case SF_IR_OPERAND_TYPE_TEMPORARY: {
-            printf("t%zu:%s", op.temporary_id, sf_type_kind_name[op.value_type]);
+            printf("t%zu:%s", op.temporary_id, sf_type_primitive_name[op.value_type]);
             break;
         }
         case SF_IR_OPERAND_TYPE_VARIABLE: {
-            printf("%s:%s", op.variable_name, sf_type_kind_name[op.value_type]);
+            printf("%s:%s", op.variable_name, sf_type_primitive_name[op.value_type]);
             break;
         }
         case SF_IR_OPERAND_TYPE_IMMEDIATE: {
-            printf("%s:%s", op.immediate_value, sf_type_kind_name[op.value_type]);
+            printf("%s:%s", op.immediate_value, sf_type_primitive_name[op.value_type]);
             break;
         }
         case SF_IR_OPERAND_TYPE_LABEL: {
@@ -825,7 +825,7 @@ static sf_ir_operand generate_call(
 
     sf_ir_operand dst_operand;
 
-    if (call->base.resolved == SF_TYPE_KIND_VOID) {
+    if (call->base.resolved == SF_TYPE_PRIMITIVE_VOID) {
         dst_operand = k_no_operand;
     } else {
         if (hint != NULL) {

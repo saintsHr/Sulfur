@@ -218,7 +218,7 @@ static sf_ast_node *parse_decl(sf_parser *p) {
 static sf_ast_node *parse_var_decl(
     sf_parser *p, sf_qualifiers qualifiers, sf_attributes attr
 ) {
-    sf_type_kind type;
+    sf_type_primitive type;
 
     if (!sf_parser_expect_type(p, &type, "a type keyword", "Use any type keyword.")) {
         sf_parser_recover_statement(p);
@@ -401,7 +401,7 @@ static sf_ast_node *parse_func_decl(
     }
 
     sf_ast_node_func_decl *func = sf_ast_node_new_func_decl(
-        p->arena, name_token->value, SF_TYPE_KIND_UNRESOLVED, qualifiers, attr,
+        p->arena, name_token->value, SF_TYPE_PRIMITIVE_UNRESOLVED, qualifiers, attr,
         fn_token->span
     );
 
@@ -418,7 +418,7 @@ static sf_ast_node *parse_func_decl(
         while (true) {
             sf_qualifiers param_qualifiers = parse_qualifiers(p);
 
-            sf_type_kind param_type;
+            sf_type_primitive param_type;
 
             if (!sf_parser_expect_type(
                     p, &param_type, "a type name", "Follow the language syntax."
@@ -473,7 +473,7 @@ static sf_ast_node *parse_func_decl(
         ret_token->type == SF_TOKEN_TYPE_LBRACE ||
         ret_token->type == SF_TOKEN_TYPE_SEMICOLON
     ) {
-        func->return_type = SF_TYPE_KIND_VOID;
+        func->return_type = SF_TYPE_PRIMITIVE_VOID;
     } else {
         sf_parser_report_unexpected(
             p, ret_token, "'{', ';', or type name", "Follow the language syntax."
@@ -697,7 +697,7 @@ static sf_ast_node *parse_struct(sf_parser *p, sf_qualifiers qualifiers, sf_attr
 }
 
 static sf_ast_node *parse_struct_field(sf_parser *p) {
-    sf_type_kind type;
+    sf_type_primitive type;
 
     if (!sf_parser_expect_type(p, &type, "a type keyword", "Use any type keyword.")) {
         sf_parser_recover_statement(p);

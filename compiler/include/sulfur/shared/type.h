@@ -3,42 +3,61 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef enum sf_type_kind {
-    SF_TYPE_KIND_UNRESOLVED,
+typedef enum sf_type_primitive {
+    SF_TYPE_PRIMITIVE_UNRESOLVED,
 
-    SF_TYPE_KIND_I8,
-    SF_TYPE_KIND_I16,
-    SF_TYPE_KIND_I32,
-    SF_TYPE_KIND_I64,
+    SF_TYPE_PRIMITIVE_I8,
+    SF_TYPE_PRIMITIVE_I16,
+    SF_TYPE_PRIMITIVE_I32,
+    SF_TYPE_PRIMITIVE_I64,
 
-    SF_TYPE_KIND_U8,
-    SF_TYPE_KIND_U16,
-    SF_TYPE_KIND_U32,
-    SF_TYPE_KIND_U64,
+    SF_TYPE_PRIMITIVE_U8,
+    SF_TYPE_PRIMITIVE_U16,
+    SF_TYPE_PRIMITIVE_U32,
+    SF_TYPE_PRIMITIVE_U64,
 
-    SF_TYPE_KIND_F32,
-    SF_TYPE_KIND_F64,
+    SF_TYPE_PRIMITIVE_F32,
+    SF_TYPE_PRIMITIVE_F64,
 
-    SF_TYPE_KIND_BOOL,
-    SF_TYPE_KIND_VOID,
+    SF_TYPE_PRIMITIVE_BOOL,
+    SF_TYPE_PRIMITIVE_VOID,
 
-    SF_TYPE_KIND_COUNT
-} sf_type_kind;
+    SF_TYPE_PRIMITIVE_COUNT
+} sf_type_primitive;
 
-extern const char *sf_type_kind_name[SF_TYPE_KIND_COUNT];
+typedef enum sf_type_class {
+    SF_TYPE_CLASS_PRIMITIVE,
+    SF_TYPE_CLASS_USER,
+    SF_TYPE_CLASS_POINTER
+} sf_type_class;
 
-bool sf_type_kind_unsigned_literal_fits(sf_type_kind type, uint64_t value);
-bool sf_type_kind_signed_literal_fits_negated(sf_type_kind type, uint64_t magnitude);
+typedef struct sf_type_pointer {
+    struct sf_type *pointee;
+} sf_type_pointer;
 
-bool sf_type_kind_is_integer(sf_type_kind type);
-bool sf_type_kind_is_float(sf_type_kind type);
-bool sf_type_kind_is_unsigned(sf_type_kind type);
-bool sf_type_kind_is_signed(sf_type_kind type);
+typedef struct sf_type {
+    sf_type_class class;
+    union {
+        sf_type_primitive primitive;
+        sf_type_pointer pointer;
+        const char *user;
+    };
+} sf_type;
 
-bool sf_type_kind_is_same_group(sf_type_kind a, sf_type_kind b);
-bool sf_type_kind_is_castable(sf_type_kind from, sf_type_kind to);
+extern const char *sf_type_primitive_name[SF_TYPE_PRIMITIVE_COUNT];
 
-uint8_t sf_type_kind_width_bits(sf_type_kind type);
-uint8_t sf_type_kind_width_bytes(sf_type_kind type);
+bool sf_type_primitive_unsigned_literal_fits(sf_type_primitive type, uint64_t value);
+bool sf_type_primitive_signed_literal_fits_negated(sf_type_primitive type, uint64_t magnitude);
 
-sf_type_kind sf_type_kind_promote(sf_type_kind a, sf_type_kind b);
+bool sf_type_primitive_is_integer(sf_type_primitive type);
+bool sf_type_primitive_is_float(sf_type_primitive type);
+bool sf_type_primitive_is_unsigned(sf_type_primitive type);
+bool sf_type_primitive_is_signed(sf_type_primitive type);
+
+bool sf_type_primitive_is_same_group(sf_type_primitive a, sf_type_primitive b);
+bool sf_type_primitive_is_castable(sf_type_primitive from, sf_type_primitive to);
+
+uint8_t sf_type_primitive_width_bits(sf_type_primitive type);
+uint8_t sf_type_primitive_width_bytes(sf_type_primitive type);
+
+sf_type_primitive sf_type_primitive_promote(sf_type_primitive a, sf_type_primitive b);

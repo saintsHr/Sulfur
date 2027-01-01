@@ -121,51 +121,51 @@ bool sf_token_is_assign(sf_token token) {
     }
 }
 
-sf_type_kind sf_token_to_type(sf_token token) {
+sf_type_primitive sf_token_to_type(sf_token token) {
     switch (token.type) {
         case SF_TOKEN_TYPE_KW_I8: {
-            return SF_TYPE_KIND_I8;
+            return SF_TYPE_PRIMITIVE_I8;
         }
         case SF_TOKEN_TYPE_KW_I16: {
-            return SF_TYPE_KIND_I16;
+            return SF_TYPE_PRIMITIVE_I16;
         }
         case SF_TOKEN_TYPE_KW_I32: {
-            return SF_TYPE_KIND_I32;
+            return SF_TYPE_PRIMITIVE_I32;
         }
         case SF_TOKEN_TYPE_KW_I64: {
-            return SF_TYPE_KIND_I64;
+            return SF_TYPE_PRIMITIVE_I64;
         }
 
         case SF_TOKEN_TYPE_KW_U8: {
-            return SF_TYPE_KIND_U8;
+            return SF_TYPE_PRIMITIVE_U8;
         }
         case SF_TOKEN_TYPE_KW_U16: {
-            return SF_TYPE_KIND_U16;
+            return SF_TYPE_PRIMITIVE_U16;
         }
         case SF_TOKEN_TYPE_KW_U32: {
-            return SF_TYPE_KIND_U32;
+            return SF_TYPE_PRIMITIVE_U32;
         }
         case SF_TOKEN_TYPE_KW_U64: {
-            return SF_TYPE_KIND_U64;
+            return SF_TYPE_PRIMITIVE_U64;
         }
 
         case SF_TOKEN_TYPE_KW_F32: {
-            return SF_TYPE_KIND_F32;
+            return SF_TYPE_PRIMITIVE_F32;
         }
         case SF_TOKEN_TYPE_KW_F64: {
-            return SF_TYPE_KIND_F64;
+            return SF_TYPE_PRIMITIVE_F64;
         }
 
         case SF_TOKEN_TYPE_KW_BOOL: {
-            return SF_TYPE_KIND_BOOL;
+            return SF_TYPE_PRIMITIVE_BOOL;
         }
 
         case SF_TOKEN_TYPE_KW_VOID: {
-            return SF_TYPE_KIND_VOID;
+            return SF_TYPE_PRIMITIVE_VOID;
         }
 
         default: {
-            return SF_TYPE_KIND_UNRESOLVED;
+            return SF_TYPE_PRIMITIVE_UNRESOLVED;
         }
     }
 }

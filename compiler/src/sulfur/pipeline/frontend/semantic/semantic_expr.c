@@ -17,51 +17,51 @@
 #include "sulfur/shared/type.h"
 
 static bool analyze_binary(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive expected
 );
 static bool analyze_binary_operands(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind operand_expected
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive operand_expected
 );
 static bool analyze_logical(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype, sf_type_primitive rtype
 );
-static bool analyze_shift(sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype);
+static bool analyze_shift(sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype);
 static bool analyze_relational(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype, sf_type_primitive rtype
 );
 static bool analyze_arithmetic(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype, sf_type_primitive rtype
 );
 
-static bool analyze_unary(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected);
-static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected);
+static bool analyze_unary(sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected);
+static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected);
 static bool analyze_negated_literal(
-    sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected
 );
 static bool analyze_bitwise_not(
-    sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected
 );
 static bool analyze_increment(
-    sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected
 );
 static bool analyze_logical_not(sf_semantic *s, sf_ast_node_unary *un);
 
 static bool analyze_cast(sf_semantic *s, sf_ast_node_cast *cast);
 static bool analyze_literal(
-    sf_semantic *s, sf_ast_node_literal *lit, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_literal *lit, sf_type_primitive expected
 );
 static bool analyze_identifier(sf_semantic *s, sf_ast_node_identifier *id);
 static bool analyze_func_call(sf_semantic *s, sf_ast_node_func_call *call);
 static bool analyze_bitwise(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype, sf_type_primitive rtype
 );
 
 static bool check_argument_type(
-    sf_type_kind resolved, sf_type_kind param_type, const char *func_name, size_t index,
+    sf_type_primitive resolved, sf_type_primitive param_type, const char *func_name, size_t index,
     sf_span span, const char *filename
 );
 
-bool sf_semantic_run_expr(sf_semantic *s, sf_ast_node *node, sf_type_kind expected) {
+bool sf_semantic_run_expr(sf_semantic *s, sf_ast_node *node, sf_type_primitive expected) {
     switch (node->type) {
         case SF_AST_NODE_TYPE_BINARY: {
             return analyze_binary(s, (sf_ast_node_binary *)node, expected);
@@ -88,29 +88,29 @@ bool sf_semantic_run_expr(sf_semantic *s, sf_ast_node *node, sf_type_kind expect
 }
 
 static bool analyze_binary(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive expected
 ) {
-    sf_type_kind operand_expected = expected;
+    sf_type_primitive operand_expected = expected;
 
     if (sf_operation_is_logical(bin->op)) {
-        operand_expected = SF_TYPE_KIND_BOOL;
+        operand_expected = SF_TYPE_PRIMITIVE_BOOL;
     } else if (sf_operation_is_relational(bin->op)) {
-        operand_expected = SF_TYPE_KIND_UNRESOLVED;
+        operand_expected = SF_TYPE_PRIMITIVE_UNRESOLVED;
     } else if (
-        !sf_type_kind_is_integer(operand_expected) &&
-        !sf_type_kind_is_float(operand_expected)
+        !sf_type_primitive_is_integer(operand_expected) &&
+        !sf_type_primitive_is_float(operand_expected)
     ) {
-        operand_expected = SF_TYPE_KIND_UNRESOLVED;
+        operand_expected = SF_TYPE_PRIMITIVE_UNRESOLVED;
     }
 
     if (!analyze_binary_operands(s, bin, operand_expected)) {
         return false;
     }
 
-    sf_type_kind ltype = bin->left->resolved;
-    sf_type_kind rtype = bin->right->resolved;
+    sf_type_primitive ltype = bin->left->resolved;
+    sf_type_primitive rtype = bin->right->resolved;
 
-    if (ltype == SF_TYPE_KIND_UNRESOLVED || rtype == SF_TYPE_KIND_UNRESOLVED) {
+    if (ltype == SF_TYPE_PRIMITIVE_UNRESOLVED || rtype == SF_TYPE_PRIMITIVE_UNRESOLVED) {
         return false;
     }
 
@@ -134,7 +134,7 @@ static bool analyze_binary(
 }
 
 static bool analyze_binary_operands(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind operand_expected
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive operand_expected
 ) {
     bool is_relational = sf_operation_is_relational(bin->op);
     bool is_shift = sf_operation_is_shift(bin->op);
@@ -149,9 +149,9 @@ static bool analyze_binary_operands(
             return false;
         }
 
-        sf_type_kind left_expected = operand_expected;
+        sf_type_primitive left_expected = operand_expected;
 
-        if (bin->right->resolved != SF_TYPE_KIND_UNRESOLVED) {
+        if (bin->right->resolved != SF_TYPE_PRIMITIVE_UNRESOLVED) {
             left_expected = bin->right->resolved;
         }
 
@@ -162,9 +162,9 @@ static bool analyze_binary_operands(
         return false;
     }
 
-    sf_type_kind right_expected = operand_expected;
+    sf_type_primitive right_expected = operand_expected;
 
-    if (!is_shift && bin->left->resolved != SF_TYPE_KIND_UNRESOLVED) {
+    if (!is_shift && bin->left->resolved != SF_TYPE_PRIMITIVE_UNRESOLVED) {
         right_expected = bin->left->resolved;
     }
 
@@ -172,20 +172,20 @@ static bool analyze_binary_operands(
 }
 
 static bool analyze_logical(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype, sf_type_primitive rtype
 ) {
-    if (ltype != SF_TYPE_KIND_BOOL || rtype != SF_TYPE_KIND_BOOL) {
+    if (ltype != SF_TYPE_PRIMITIVE_BOOL || rtype != SF_TYPE_PRIMITIVE_BOOL) {
         sf_log(
             "Type Mismatch", "Cannot perform a logical operation between '%s' and '%s'.",
             "Only use bool type literals/identifiers on logical operations.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
+            sf_type_primitive_name[ltype], sf_type_primitive_name[rtype]
         );
 
         return false;
     }
 
-    bin->base.resolved = SF_TYPE_KIND_BOOL;
+    bin->base.resolved = SF_TYPE_PRIMITIVE_BOOL;
 
     sf_semantic_const_warn(
         s, &bin->base, "This logical expression always evaluates to '%s'."
@@ -194,34 +194,34 @@ static bool analyze_logical(
     return true;
 }
 
-static bool analyze_shift(sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype) {
+static bool analyze_shift(sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype) {
     bin->base.resolved = ltype;
 
-    if (!sf_type_kind_is_integer(ltype)) {
+    if (!sf_type_primitive_is_integer(ltype)) {
         sf_log(
             "Invalid Operand",
             "Shift operator '%s' requires an integer operand, got '%s'.",
             "Use an integer operand for shift operations.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_operation_name(bin->op), sf_type_kind_name[ltype]
+            sf_operation_name(bin->op), sf_type_primitive_name[ltype]
         );
 
         return false;
     }
 
-    int64_t width = sf_type_kind_width_bits(ltype);
+    int64_t width = sf_type_primitive_width_bits(ltype);
     int64_t shift_amount;
 
     if (!sf_semantic_const_eval_int(bin->right, &shift_amount)) {
         return true;
     }
 
-    if (!sf_type_kind_is_integer(bin->right->resolved)) {
+    if (!sf_type_primitive_is_integer(bin->right->resolved)) {
         sf_log(
             "Invalid Operand", "Shift amount must be an integer, got '%s'.",
             "Use an integer shift amount.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[bin->right->resolved]
+            sf_type_primitive_name[bin->right->resolved]
         );
 
         return false;
@@ -233,7 +233,7 @@ static bool analyze_shift(sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind 
             "Shift amount '%lld' is out of range for type '%s' (width %lld).",
             "Use a shift amount between 0 and the type's bit width minus one.",
             s->filename, SF_LOG_CODE_SEMANTIC_LITERAL_OVERFLOW, bin->base.span,
-            SF_LOG_SEVERITY_ERROR, (long long)shift_amount, sf_type_kind_name[ltype],
+            SF_LOG_SEVERITY_ERROR, (long long)shift_amount, sf_type_primitive_name[ltype],
             (long long)width
         );
 
@@ -244,31 +244,31 @@ static bool analyze_shift(sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind 
 }
 
 static bool analyze_relational(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype, sf_type_primitive rtype
 ) {
-    if (!sf_type_kind_is_same_group(ltype, rtype)) {
+    if (!sf_type_primitive_is_same_group(ltype, rtype)) {
         sf_log(
             "Type Mismatch", "Cannot compare '%s' and '%s'.",
             "Cast one of the operands to match the other's type.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
+            sf_type_primitive_name[ltype], sf_type_primitive_name[rtype]
         );
 
         return false;
     }
 
-    if (sf_type_kind_width_bits(ltype) != sf_type_kind_width_bits(rtype)) {
+    if (sf_type_primitive_width_bits(ltype) != sf_type_primitive_width_bits(rtype)) {
         sf_log(
             "Type Mismatch", "Cannot compare '%s' and '%s' due to differing widths.",
             "Cast one of the operands to match the other's width.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
+            sf_type_primitive_name[ltype], sf_type_primitive_name[rtype]
         );
 
         return false;
     }
 
-    bin->base.resolved = SF_TYPE_KIND_BOOL;
+    bin->base.resolved = SF_TYPE_PRIMITIVE_BOOL;
 
     sf_semantic_const_warn(s, &bin->base, "This comparison always evaluates to '%s'.");
 
@@ -276,36 +276,36 @@ static bool analyze_relational(
 }
 
 static bool analyze_arithmetic(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype, sf_type_primitive rtype
 ) {
-    if (!sf_type_kind_is_same_group(ltype, rtype)) {
+    if (!sf_type_primitive_is_same_group(ltype, rtype)) {
         sf_log(
             "Type Mismatch", "Cannot mix '%s' and '%s' in the same expression.",
             "Cast one of the operands to match the other's type.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
+            sf_type_primitive_name[ltype], sf_type_primitive_name[rtype]
         );
 
         return false;
     }
 
-    if (!sf_type_kind_is_integer(ltype) && !sf_type_kind_is_float(ltype)) {
+    if (!sf_type_primitive_is_integer(ltype) && !sf_type_primitive_is_float(ltype)) {
         sf_log(
             "Invalid Operand", "Operator '%s' requires numeric operands, got '%s'.",
             "Use a numeric operands instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_operation_name(bin->op), sf_type_kind_name[ltype]
+            sf_operation_name(bin->op), sf_type_primitive_name[ltype]
         );
 
         return false;
     }
 
-    bin->base.resolved = sf_type_kind_promote(ltype, rtype);
+    bin->base.resolved = sf_type_primitive_promote(ltype, rtype);
 
     if (bin->op == SF_OPERATION_TYPE_DIV &&
         sf_semantic_const_is_zero(
-            bin->right, sf_type_kind_is_signed(bin->base.resolved),
-            sf_type_kind_is_float(bin->base.resolved)
+            bin->right, sf_type_primitive_is_signed(bin->base.resolved),
+            sf_type_primitive_is_float(bin->base.resolved)
         )) {
         sf_log(
             "Division by Zero", "Constant expression divides by zero.",
@@ -319,7 +319,7 @@ static bool analyze_arithmetic(
     return sf_semantic_const_check_overflow(&bin->base, bin->base.resolved, s->filename);
 }
 
-static bool analyze_unary(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected) {
+static bool analyze_unary(sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected) {
     switch (un->op) {
         case SF_OPERATION_TYPE_NEGATE: {
             return analyze_negate(s, un, expected);
@@ -342,7 +342,7 @@ static bool analyze_unary(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind ex
     }
 }
 
-static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected) {
+static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected) {
     sf_ast_node *operand = un->operand;
 
     if (operand->type == SF_AST_NODE_TYPE_LITERAL &&
@@ -350,29 +350,29 @@ static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind e
         return analyze_negated_literal(s, un, expected);
     }
 
-    sf_type_kind pass_down = expected;
+    sf_type_primitive pass_down = expected;
 
-    if (!sf_type_kind_is_signed(expected) && !sf_type_kind_is_float(expected)) {
-        pass_down = SF_TYPE_KIND_I64;
+    if (!sf_type_primitive_is_signed(expected) && !sf_type_primitive_is_float(expected)) {
+        pass_down = SF_TYPE_PRIMITIVE_I64;
     }
 
     if (!sf_semantic_run_expr(s, operand, pass_down)) {
         return false;
     }
 
-    sf_type_kind child_type = operand->resolved;
+    sf_type_primitive child_type = operand->resolved;
 
-    if (child_type == SF_TYPE_KIND_UNRESOLVED) {
+    if (child_type == SF_TYPE_PRIMITIVE_UNRESOLVED) {
         return false;
     }
 
-    if (!sf_type_kind_is_signed(child_type) && !sf_type_kind_is_float(child_type)) {
+    if (!sf_type_primitive_is_signed(child_type) && !sf_type_primitive_is_float(child_type)) {
         sf_log(
             "Invalid Operand",
             "Operator '-' requires a signed numeric operand, got '%s'.",
             "Use a signed integer or floating-point operand instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[child_type]
+            sf_type_primitive_name[child_type]
         );
 
         return false;
@@ -384,39 +384,39 @@ static bool analyze_negate(sf_semantic *s, sf_ast_node_unary *un, sf_type_kind e
 }
 
 static bool analyze_negated_literal(
-    sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected
 ) {
     sf_ast_node_literal *lit = (sf_ast_node_literal *)un->operand;
-    sf_type_kind target = expected;
+    sf_type_primitive target = expected;
 
-    if (target != SF_TYPE_KIND_UNRESOLVED && sf_type_kind_is_integer(target) &&
-        !sf_type_kind_is_signed(target)) {
+    if (target != SF_TYPE_PRIMITIVE_UNRESOLVED && sf_type_primitive_is_integer(target) &&
+        !sf_type_primitive_is_signed(target)) {
         sf_log(
             "Negative Literal in Unsigned Context",
             "Cannot assign a negative literal to a variable of unsigned type "
             "'%s'.",
             "Use a signed type, or remove the negation.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[target]
+            sf_type_primitive_name[target]
         );
 
         return false;
     }
 
-    if (target == SF_TYPE_KIND_UNRESOLVED || !sf_type_kind_is_integer(target) ||
-        !sf_type_kind_is_signed(target)) {
-        target = SF_TYPE_KIND_I64;
+    if (target == SF_TYPE_PRIMITIVE_UNRESOLVED || !sf_type_primitive_is_integer(target) ||
+        !sf_type_primitive_is_signed(target)) {
+        target = SF_TYPE_PRIMITIVE_I64;
     }
 
     errno = 0;
     uint64_t magnitude = strtoull(lit->value, NULL, 10);
 
-    if (errno == ERANGE || !sf_type_kind_signed_literal_fits_negated(target, magnitude)) {
+    if (errno == ERANGE || !sf_type_primitive_signed_literal_fits_negated(target, magnitude)) {
         sf_log(
             "Integer Literal out of Range", "Literal '-%s' does not fit in type '%s'.",
             "Use a wider type, or cast explicitly if truncation is intended.",
             s->filename, SF_LOG_CODE_SEMANTIC_INVALID_LITERAL, un->base.span,
-            SF_LOG_SEVERITY_ERROR, lit->value, sf_type_kind_name[target]
+            SF_LOG_SEVERITY_ERROR, lit->value, sf_type_primitive_name[target]
         );
 
         return false;
@@ -429,20 +429,20 @@ static bool analyze_negated_literal(
 }
 
 static bool analyze_bitwise_not(
-    sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected
 ) {
     if (!sf_semantic_run_expr(s, un->operand, expected)) {
         return false;
     }
 
-    sf_type_kind child_type = un->operand->resolved;
+    sf_type_primitive child_type = un->operand->resolved;
 
-    if (!sf_type_kind_is_integer(child_type)) {
+    if (!sf_type_primitive_is_integer(child_type)) {
         sf_log(
             "Invalid Operand", "Operator '~' requires an integer operand, got '%s'.",
             "Use a integer operand instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[child_type]
+            sf_type_primitive_name[child_type]
         );
 
         return false;
@@ -454,7 +454,7 @@ static bool analyze_bitwise_not(
 }
 
 static bool analyze_increment(
-    sf_semantic *s, sf_ast_node_unary *un, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_unary *un, sf_type_primitive expected
 ) {
     if (un->operand->type != SF_AST_NODE_TYPE_IDENTIFIER) {
         sf_log(
@@ -470,15 +470,15 @@ static bool analyze_increment(
         return false;
     }
 
-    sf_type_kind child_type = un->operand->resolved;
+    sf_type_primitive child_type = un->operand->resolved;
 
-    if (!sf_type_kind_is_integer(child_type) && !sf_type_kind_is_float(child_type)) {
+    if (!sf_type_primitive_is_integer(child_type) && !sf_type_primitive_is_float(child_type)) {
         sf_log(
             "Invalid Operand",
             "Operator '++'/'--' requires an numeric operand, got '%s'.",
             "Use a integer numeric instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[child_type]
+            sf_type_primitive_name[child_type]
         );
 
         return false;
@@ -502,16 +502,16 @@ static bool analyze_increment(
 }
 
 static bool analyze_logical_not(sf_semantic *s, sf_ast_node_unary *un) {
-    if (!sf_semantic_run_expr(s, un->operand, SF_TYPE_KIND_BOOL)) {
+    if (!sf_semantic_run_expr(s, un->operand, SF_TYPE_PRIMITIVE_BOOL)) {
         return false;
     }
 
-    if (un->operand->resolved != SF_TYPE_KIND_BOOL) {
+    if (un->operand->resolved != SF_TYPE_PRIMITIVE_BOOL) {
         sf_log(
             "Invalid Operand", "Operator '!' requires a boolean operand, got '%s'.",
             "Use a boolean operand instead.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, un->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[un->operand->resolved]
+            sf_type_primitive_name[un->operand->resolved]
         );
 
         return false;
@@ -519,20 +519,20 @@ static bool analyze_logical_not(sf_semantic *s, sf_ast_node_unary *un) {
 
     sf_semantic_const_warn(s, &un->base, "This expression always evaluates to '%s'.");
 
-    un->base.resolved = SF_TYPE_KIND_BOOL;
+    un->base.resolved = SF_TYPE_PRIMITIVE_BOOL;
 
     return true;
 }
 
 static bool analyze_cast(sf_semantic *s, sf_ast_node_cast *cast) {
-    if (!sf_semantic_run_expr(s, cast->operand, SF_TYPE_KIND_UNRESOLVED)) {
+    if (!sf_semantic_run_expr(s, cast->operand, SF_TYPE_PRIMITIVE_UNRESOLVED)) {
         return false;
     }
 
-    sf_type_kind from_type = cast->operand->resolved;
-    sf_type_kind to_type = cast->target_type;
+    sf_type_primitive from_type = cast->operand->resolved;
+    sf_type_primitive to_type = cast->target_type;
 
-    if (from_type == SF_TYPE_KIND_UNRESOLVED) {
+    if (from_type == SF_TYPE_PRIMITIVE_UNRESOLVED) {
         return false;
     }
 
@@ -540,17 +540,17 @@ static bool analyze_cast(sf_semantic *s, sf_ast_node_cast *cast) {
         sf_log(
             "Useless Cast", "The expression already has type '%s'.", "Remove the cast.",
             s->filename, SF_LOG_CODE_SEMANTIC_USELESS_CAST, cast->base.span,
-            SF_LOG_SEVERITY_WARNING, sf_type_kind_name[to_type]
+            SF_LOG_SEVERITY_WARNING, sf_type_primitive_name[to_type]
         );
     }
 
-    if (!sf_type_kind_is_castable(from_type, to_type)) {
+    if (!sf_type_primitive_is_castable(from_type, to_type)) {
         sf_log(
             "Invalid Cast", "Cannot cast '%s' to '%s'.",
             "These types are not compatible for casting.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_EXPLICIT_CAST, cast->base.span,
-            SF_LOG_SEVERITY_ERROR, sf_type_kind_name[from_type],
-            sf_type_kind_name[to_type]
+            SF_LOG_SEVERITY_ERROR, sf_type_primitive_name[from_type],
+            sf_type_primitive_name[to_type]
         );
 
         return false;
@@ -562,24 +562,24 @@ static bool analyze_cast(sf_semantic *s, sf_ast_node_cast *cast) {
 }
 
 static bool analyze_literal(
-    sf_semantic *s, sf_ast_node_literal *lit, sf_type_kind expected
+    sf_semantic *s, sf_ast_node_literal *lit, sf_type_primitive expected
 ) {
     if (lit->token_type == SF_TOKEN_TYPE_KW_TRUE ||
         lit->token_type == SF_TOKEN_TYPE_KW_FALSE) {
-        lit->base.resolved = SF_TYPE_KIND_BOOL;
+        lit->base.resolved = SF_TYPE_PRIMITIVE_BOOL;
         return true;
     }
 
     if (lit->token_type == SF_TOKEN_TYPE_CHAR) {
-        lit->base.resolved = SF_TYPE_KIND_U8;
+        lit->base.resolved = SF_TYPE_PRIMITIVE_U8;
         return true;
     }
 
     if (lit->token_type == SF_TOKEN_TYPE_LIT_FLOAT) {
-        sf_type_kind target = expected;
+        sf_type_primitive target = expected;
 
-        if (target != SF_TYPE_KIND_F32 && target != SF_TYPE_KIND_F64) {
-            target = SF_TYPE_KIND_F64;
+        if (target != SF_TYPE_PRIMITIVE_F32 && target != SF_TYPE_PRIMITIVE_F64) {
+            target = SF_TYPE_PRIMITIVE_F64;
         }
 
         lit->base.resolved = target;
@@ -590,10 +590,10 @@ static bool analyze_literal(
         return true;
     }
 
-    sf_type_kind target = expected;
+    sf_type_primitive target = expected;
 
-    if (target == SF_TYPE_KIND_UNRESOLVED || !sf_type_kind_is_integer(target)) {
-        target = SF_TYPE_KIND_I64;
+    if (target == SF_TYPE_PRIMITIVE_UNRESOLVED || !sf_type_primitive_is_integer(target)) {
+        target = SF_TYPE_PRIMITIVE_I64;
     }
 
     errno = 0;
@@ -610,12 +610,12 @@ static bool analyze_literal(
         return false;
     }
 
-    if (!sf_type_kind_unsigned_literal_fits(target, raw)) {
+    if (!sf_type_primitive_unsigned_literal_fits(target, raw)) {
         sf_log(
             "Integer Literal out of Range", "Literal '%s' does not fit in type '%s'.",
             "Use a wider type, or cast explicitly if truncation is intended.",
             s->filename, SF_LOG_CODE_SEMANTIC_LITERAL_OVERFLOW, lit->base.span,
-            SF_LOG_SEVERITY_ERROR, lit->value, sf_type_kind_name[target]
+            SF_LOG_SEVERITY_ERROR, lit->value, sf_type_primitive_name[target]
         );
 
         return false;
@@ -691,7 +691,7 @@ static bool analyze_func_call(sf_semantic *s, sf_ast_node_func_call *call) {
         }
 
         for (size_t i = 0; i < call->argument_count; i++) {
-            sf_semantic_run_expr(s, call->arguments[i], SF_TYPE_KIND_UNRESOLVED);
+            sf_semantic_run_expr(s, call->arguments[i], SF_TYPE_PRIMITIVE_UNRESOLVED);
         }
 
         return false;
@@ -711,7 +711,7 @@ static bool analyze_func_call(sf_semantic *s, sf_ast_node_func_call *call) {
     }
 
     for (size_t i = 0; i < call->argument_count; i++) {
-        sf_type_kind expected = SF_TYPE_KIND_UNRESOLVED;
+        sf_type_primitive expected = SF_TYPE_PRIMITIVE_UNRESOLVED;
         bool has_param = i < sym->parameter_count;
 
         if (has_param) {
@@ -730,7 +730,7 @@ static bool analyze_func_call(sf_semantic *s, sf_ast_node_func_call *call) {
                          )) {
             ok = false;
         } else if (
-            has_param && arg->resolved != SF_TYPE_KIND_UNRESOLVED &&
+            has_param && arg->resolved != SF_TYPE_PRIMITIVE_UNRESOLVED &&
             arg->resolved != expected
         ) {
             sf_ast_node_cast *cast =
@@ -762,33 +762,33 @@ static bool analyze_func_call(sf_semantic *s, sf_ast_node_func_call *call) {
 }
 
 static bool check_argument_type(
-    sf_type_kind resolved, sf_type_kind param_type, const char *func_name, size_t index,
+    sf_type_primitive resolved, sf_type_primitive param_type, const char *func_name, size_t index,
     sf_span span, const char *filename
 ) {
-    if (resolved == SF_TYPE_KIND_UNRESOLVED) {
+    if (resolved == SF_TYPE_PRIMITIVE_UNRESOLVED) {
         return true;
     }
 
-    if (!sf_type_kind_is_same_group(resolved, param_type)) {
+    if (!sf_type_primitive_is_same_group(resolved, param_type)) {
         sf_log(
             "Type Mismatch",
             "Argument %zu of '%s' expects '%s', but this expression has "
             "Type '%s'.",
             "Make sure the argument matches the parameter type, or cast it.", filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, span, SF_LOG_SEVERITY_ERROR, index + 1,
-            func_name, sf_type_kind_name[param_type], sf_type_kind_name[resolved]
+            func_name, sf_type_primitive_name[param_type], sf_type_primitive_name[resolved]
         );
 
         return false;
     }
 
-    if (sf_type_kind_width_bytes(resolved) > sf_type_kind_width_bytes(param_type)) {
+    if (sf_type_primitive_width_bytes(resolved) > sf_type_primitive_width_bytes(param_type)) {
         sf_log(
             "Narrowing Conversion",
             "Cannot implicitly narrow '%s' to '%s' in argument %zu of '%s'.",
             "Cast the argument explicitly, or change the parameter type.", filename,
             SF_LOG_CODE_SEMANTIC_INVALID_IMPLICIT_CAST, span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[resolved], sf_type_kind_name[param_type], index + 1,
+            sf_type_primitive_name[resolved], sf_type_primitive_name[param_type], index + 1,
             func_name
         );
 
@@ -799,32 +799,32 @@ static bool check_argument_type(
 }
 
 static bool analyze_bitwise(
-    sf_semantic *s, sf_ast_node_binary *bin, sf_type_kind ltype, sf_type_kind rtype
+    sf_semantic *s, sf_ast_node_binary *bin, sf_type_primitive ltype, sf_type_primitive rtype
 ) {
-    if (!sf_type_kind_is_integer(ltype) || !sf_type_kind_is_integer(rtype)) {
+    if (!sf_type_primitive_is_integer(ltype) || !sf_type_primitive_is_integer(rtype)) {
         sf_log(
             "Invalid Operand",
             "Bitwise operator '%s' requires integer operands, got '%s' and '%s'.",
             "Use integer operands for bitwise operations.", s->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_OPERAND, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_operation_name(bin->op), sf_type_kind_name[ltype], sf_type_kind_name[rtype]
+            sf_operation_name(bin->op), sf_type_primitive_name[ltype], sf_type_primitive_name[rtype]
         );
 
         return false;
     }
 
-    if (!sf_type_kind_is_same_group(ltype, rtype)) {
+    if (!sf_type_primitive_is_same_group(ltype, rtype)) {
         sf_log(
             "Type Mismatch", "Cannot mix '%s' and '%s' in a bitwise operation.",
             "Cast one of the operands to match the other's type.", s->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, bin->base.span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[ltype], sf_type_kind_name[rtype]
+            sf_type_primitive_name[ltype], sf_type_primitive_name[rtype]
         );
 
         return false;
     }
 
-    bin->base.resolved = sf_type_kind_promote(ltype, rtype);
+    bin->base.resolved = sf_type_primitive_promote(ltype, rtype);
 
     return true;
 }

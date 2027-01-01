@@ -112,12 +112,12 @@ const sf_token *sf_parser_expect_identifier(
 }
 
 bool sf_parser_expect_type(
-    sf_parser *p, sf_type_kind *type, const char *expected, const char *hint
+    sf_parser *p, sf_type_primitive *type, const char *expected, const char *hint
 ) {
     const sf_token *token = sf_parser_peek(p);
-    sf_type_kind value = sf_token_to_type(*token);
+    sf_type_primitive value = sf_token_to_type(*token);
 
-    if (value == SF_TYPE_KIND_UNRESOLVED) {
+    if (value == SF_TYPE_PRIMITIVE_UNRESOLVED) {
         sf_parser_report_unexpected(p, token, expected, hint);
         return false;
     }

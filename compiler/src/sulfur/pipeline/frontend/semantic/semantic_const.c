@@ -33,12 +33,12 @@ static bool eval_relational(sf_ast_node_binary *bin, bool *out_value);
 static bool compare_int(sf_operation_type op, int64_t l, int64_t r, bool *out_value);
 static bool compare_uint(sf_operation_type op, uint64_t l, uint64_t r, bool *out_value);
 
-static bool signed_fits(sf_type_kind type, int64_t value);
+static bool signed_fits(sf_type_primitive type, int64_t value);
 static bool check_signed_overflow(
-    sf_ast_node *node, sf_type_kind resolved, const char *filename
+    sf_ast_node *node, sf_type_primitive resolved, const char *filename
 );
 static bool check_unsigned_overflow(
-    sf_ast_node *node, sf_type_kind resolved, const char *filename
+    sf_ast_node *node, sf_type_primitive resolved, const char *filename
 );
 
 bool sf_semantic_const_eval_uint(sf_ast_node *node, uint64_t *out_value) {
@@ -178,9 +178,9 @@ bool sf_semantic_const_eval_bool(sf_ast_node *node, bool *out_value) {
 }
 
 bool sf_semantic_const_check_overflow(
-    sf_ast_node *node, sf_type_kind resolved, const char *filename
+    sf_ast_node *node, sf_type_primitive resolved, const char *filename
 ) {
-    if (sf_type_kind_is_signed(resolved)) {
+    if (sf_type_primitive_is_signed(resolved)) {
         return check_signed_overflow(node, resolved, filename);
     } else {
         return check_unsigned_overflow(node, resolved, filename);
@@ -537,9 +537,9 @@ static bool eval_bool_binary(sf_ast_node_binary *bin, bool *out_value) {
 }
 
 static bool eval_relational(sf_ast_node_binary *bin, bool *out_value) {
-    sf_type_kind type = bin->left->resolved;
+    sf_type_primitive type = bin->left->resolved;
 
-    if (type == SF_TYPE_KIND_BOOL) {
+    if (type == SF_TYPE_PRIMITIVE_BOOL) {
         if (bin->op != SF_OPERATION_TYPE_RELATIONAL_EQUAL &&
             bin->op != SF_OPERATION_TYPE_RELATIONAL_NOT_EQUAL) {
             return false;
@@ -561,7 +561,7 @@ static bool eval_relational(sf_ast_node_binary *bin, bool *out_value) {
         return true;
     }
 
-    if (sf_type_kind_is_signed(type)) {
+    if (sf_type_primitive_is_signed(type)) {
         int64_t l, r;
 
         if (!sf_semantic_const_eval_int(bin->left, &l)) {
@@ -575,7 +575,7 @@ static bool eval_relational(sf_ast_node_binary *bin, bool *out_value) {
         return compare_int(bin->op, l, r, out_value);
     }
 
-    if (sf_type_kind_is_float(type)) {
+    if (sf_type_primitive_is_float(type)) {
         double l, r;
 
         if (!sf_semantic_const_eval_float(bin->left, &l)) {
@@ -693,15 +693,15 @@ static bool compare_uint(sf_operation_type op, uint64_t l, uint64_t r, bool *out
     }
 }
 
-static bool signed_fits(sf_type_kind type, int64_t value) {
+static bool signed_fits(sf_type_primitive type, int64_t value) {
     switch (type) {
-        case SF_TYPE_KIND_I8: {
+        case SF_TYPE_PRIMITIVE_I8: {
             return value >= INT8_MIN && value <= INT8_MAX;
         }
-        case SF_TYPE_KIND_I16: {
+        case SF_TYPE_PRIMITIVE_I16: {
             return value >= INT16_MIN && value <= INT16_MAX;
         }
-        case SF_TYPE_KIND_I32: {
+        case SF_TYPE_PRIMITIVE_I32: {
             return value >= INT32_MIN && value <= INT32_MAX;
         }
         default: {
@@ -711,7 +711,7 @@ static bool signed_fits(sf_type_kind type, int64_t value) {
 }
 
 static bool check_signed_overflow(
-    sf_ast_node *node, sf_type_kind resolved, const char *filename
+    sf_ast_node *node, sf_type_primitive resolved, const char *filename
 ) {
     int64_t value;
 
@@ -730,14 +730,14 @@ static bool check_signed_overflow(
         "The expression overflows at compile time; use a wider type or "
         "restructure the expression.",
         filename, SF_LOG_CODE_SEMANTIC_LITERAL_OVERFLOW, node->span,
-        SF_LOG_SEVERITY_ERROR, (long long)value, sf_type_kind_name[resolved]
+        SF_LOG_SEVERITY_ERROR, (long long)value, sf_type_primitive_name[resolved]
     );
 
     return false;
 }
 
 static bool check_unsigned_overflow(
-    sf_ast_node *node, sf_type_kind resolved, const char *filename
+    sf_ast_node *node, sf_type_primitive resolved, const char *filename
 ) {
     uint64_t value;
 
@@ -772,7 +772,7 @@ static bool check_unsigned_overflow(
         return true;
     }
 
-    if (sf_type_kind_unsigned_literal_fits(resolved, value)) {
+    if (sf_type_primitive_unsigned_literal_fits(resolved, value)) {
         return true;
     }
 
@@ -783,7 +783,7 @@ static bool check_unsigned_overflow(
         "The expression overflows at compile time; use a wider type or "
         "Restructure the expression.",
         filename, SF_LOG_CODE_SEMANTIC_LITERAL_OVERFLOW, node->span,
-        SF_LOG_SEVERITY_ERROR, (unsigned long long)value, sf_type_kind_name[resolved]
+        SF_LOG_SEVERITY_ERROR, (unsigned long long)value, sf_type_primitive_name[resolved]
     );
 
     return false;

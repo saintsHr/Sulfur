@@ -38,7 +38,7 @@ typedef enum sf_ast_node_type {
 typedef struct sf_ast_node {
     sf_ast_node_type type;
     sf_span span;
-    sf_type_kind resolved;
+    sf_type_primitive resolved;
 } sf_ast_node;
 
 typedef struct sf_ast_node_literal {
@@ -72,7 +72,7 @@ typedef struct sf_ast_node_var_decl {
     sf_ast_node base;
     sf_qualifiers qualifiers;
     sf_attributes attributes;
-    sf_type_kind var_type;
+    sf_type_primitive var_type;
     const char *name;
     size_t id;
     sf_ast_node *value;
@@ -95,7 +95,7 @@ typedef struct sf_ast_node_block {
 typedef struct sf_ast_node_cast {
     sf_ast_node base;
     sf_ast_node *operand;
-    sf_type_kind target_type;
+    sf_type_primitive target_type;
 } sf_ast_node_cast;
 
 typedef struct sf_ast_node_if {
@@ -120,7 +120,7 @@ typedef struct sf_ast_node_func_decl {
     sf_parameter *parameters;
     size_t parameter_count;
     size_t parameter_capacity;
-    sf_type_kind return_type;
+    sf_type_primitive return_type;
     sf_ast_node *body;
 } sf_ast_node_func_decl;
 
@@ -156,7 +156,7 @@ typedef struct sf_ast_node_namespace {
 typedef struct sf_ast_node_struct_field {
     sf_ast_node base;
     const char *name;
-    sf_type_kind type;
+    sf_type_primitive type;
 } sf_ast_node_struct_field;
 
 typedef struct sf_ast_node_struct {
@@ -215,7 +215,7 @@ sf_ast_node_binary *sf_ast_node_new_binary(
     sf_span span
 );
 sf_ast_node_var_decl *sf_ast_node_new_var_decl(
-    sf_arena *arena, const char *name, sf_type_kind type, sf_ast_node *value,
+    sf_arena *arena, const char *name, sf_type_primitive type, sf_ast_node *value,
     sf_qualifiers qualifiers, sf_attributes attributes, sf_span span
 );
 sf_ast_node_var_assign *sf_ast_node_new_var_assign(
@@ -225,7 +225,7 @@ sf_ast_node_unary *sf_ast_node_new_unary(
     sf_arena *arena, sf_ast_node *operand, sf_operation_type op, sf_span span
 );
 sf_ast_node_cast *sf_ast_node_new_cast(
-    sf_arena *arena, sf_ast_node *operand, sf_type_kind target_type, sf_span span
+    sf_arena *arena, sf_ast_node *operand, sf_type_primitive target_type, sf_span span
 );
 sf_ast_node_if *sf_ast_node_new_if(
     sf_arena *arena, sf_ast_node *condition, sf_ast_node *branch_then,
@@ -235,7 +235,7 @@ sf_ast_node_while *sf_ast_node_new_while(
     sf_arena *arena, sf_ast_node *condition, sf_ast_node *branch_do, sf_span span
 );
 sf_ast_node_func_decl *sf_ast_node_new_func_decl(
-    sf_arena *arena, const char *name, sf_type_kind return_type, sf_qualifiers qualifiers,
+    sf_arena *arena, const char *name, sf_type_primitive return_type, sf_qualifiers qualifiers,
     sf_attributes attributes, sf_span span
 );
 sf_ast_node_return *sf_ast_node_new_return(
@@ -251,7 +251,7 @@ sf_ast_node_namespace *sf_ast_node_new_namespace(sf_arena *arena, sf_span span);
 sf_ast_node_struct_field *sf_ast_node_new_struct_field(
     sf_arena *arena,
     const char* name,
-    sf_type_kind type,
+    sf_type_primitive type,
     sf_span span
 );
 sf_ast_node_struct *sf_ast_node_new_struct(

@@ -54,10 +54,10 @@ static bool analyze_module(
 static void import_public_symbols(sf_semantic *semantic, const sf_module *dep);
 
 static bool check_assignment_type(
-    sf_type_kind resolved, sf_type_kind target, sf_span span, const char *filename
+    sf_type_primitive resolved, sf_type_primitive target, sf_span span, const char *filename
 );
 static bool check_return_type(
-    sf_type_kind resolved, sf_type_kind target, const char *func_name, sf_span span,
+    sf_type_primitive resolved, sf_type_primitive target, const char *func_name, sf_span span,
     const char *filename
 );
 static void check_entry(sf_semantic *semantic);
@@ -287,7 +287,7 @@ static void analyze_statement(sf_semantic *semantic, sf_ast_node *node) {
             break;
         }
         case SF_AST_NODE_TYPE_FUNC_CALL: {
-            sf_semantic_run_expr(semantic, node, SF_TYPE_KIND_UNRESOLVED);
+            sf_semantic_run_expr(semantic, node, SF_TYPE_PRIMITIVE_UNRESOLVED);
             break;
         }
         case SF_AST_NODE_TYPE_RETURN: {
@@ -304,7 +304,7 @@ static void analyze_statement(sf_semantic *semantic, sf_ast_node *node) {
         }
 
         default: {
-            sf_semantic_run_expr(semantic, node, SF_TYPE_KIND_UNRESOLVED);
+            sf_semantic_run_expr(semantic, node, SF_TYPE_PRIMITIVE_UNRESOLVED);
 
             if (has_no_effect(node)) {
                 sf_log(
@@ -330,7 +330,7 @@ static void analyze_var_decl(sf_semantic *semantic, sf_ast_node_var_decl *var) {
         .attributes = var->attributes,
     };
 
-    if (sym.type == SF_TYPE_KIND_VOID) {
+    if (sym.type == SF_TYPE_PRIMITIVE_VOID) {
         sf_log(
             "Invalid Type", "Variables cannot be 'void'.",
             "Give the variable '%s' a valid type.", semantic->filename,
@@ -430,17 +430,17 @@ static void analyze_block(sf_semantic *semantic, sf_ast_node_block *block) {
 }
 
 static void analyze_if(sf_semantic *semantic, sf_ast_node_if *if_stmt) {
-    if (!sf_semantic_run_expr(semantic, if_stmt->condition, SF_TYPE_KIND_BOOL)) {
+    if (!sf_semantic_run_expr(semantic, if_stmt->condition, SF_TYPE_PRIMITIVE_BOOL)) {
         return;
     }
 
-    if (if_stmt->condition->resolved != SF_TYPE_KIND_BOOL) {
+    if (if_stmt->condition->resolved != SF_TYPE_PRIMITIVE_BOOL) {
         sf_log(
             "Type Mismatch",
             "'if' condition should always be a boolean expression, found '%s'.",
             "Check for typos and missing operands.", semantic->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, if_stmt->condition->span,
-            SF_LOG_SEVERITY_ERROR, sf_type_kind_name[if_stmt->condition->resolved]
+            SF_LOG_SEVERITY_ERROR, sf_type_primitive_name[if_stmt->condition->resolved]
         );
 
         return;
@@ -477,18 +477,18 @@ static void analyze_if(sf_semantic *semantic, sf_ast_node_if *if_stmt) {
 }
 
 static void analyze_while(sf_semantic *semantic, sf_ast_node_while *while_stmt) {
-    if (!sf_semantic_run_expr(semantic, while_stmt->condition, SF_TYPE_KIND_BOOL)) {
+    if (!sf_semantic_run_expr(semantic, while_stmt->condition, SF_TYPE_PRIMITIVE_BOOL)) {
         return;
     }
 
-    if (while_stmt->condition->resolved != SF_TYPE_KIND_BOOL) {
+    if (while_stmt->condition->resolved != SF_TYPE_PRIMITIVE_BOOL) {
         sf_log(
             "Type Mismatch",
             "While condition should always be a boolean expression, found "
             "'%s'.",
             "Check for typos and missing operands.", semantic->filename,
             SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, while_stmt->condition->span,
-            SF_LOG_SEVERITY_ERROR, sf_type_kind_name[while_stmt->condition->resolved]
+            SF_LOG_SEVERITY_ERROR, sf_type_primitive_name[while_stmt->condition->resolved]
         );
 
         return;
@@ -549,7 +549,7 @@ static void analyze_func_decl(sf_semantic *semantic, sf_ast_node_func_decl *func
     for (size_t i = 0; i < func->parameter_count; i++) {
         sf_parameter param = func->parameters[i];
 
-        if (param.type == SF_TYPE_KIND_VOID) {
+        if (param.type == SF_TYPE_PRIMITIVE_VOID) {
             sf_log(
                 "Invalid Type", "Parameters cannot be 'void'.",
                 "Give the parameter '%s' a valid type.", semantic->filename,
@@ -586,7 +586,7 @@ static void analyze_func_decl(sf_semantic *semantic, sf_ast_node_func_decl *func
     for (size_t i = 0; i < func->parameter_count; i++) {
         sf_parameter param = func->parameters[i];
 
-        if (param.type == SF_TYPE_KIND_VOID) {
+        if (param.type == SF_TYPE_PRIMITIVE_VOID) {
             continue;
         }
 
@@ -611,13 +611,13 @@ static void analyze_func_decl(sf_semantic *semantic, sf_ast_node_func_decl *func
 
     semantic->current_func = previous;
 
-    if (func->return_type != SF_TYPE_KIND_VOID && !stmt_always_returns(func->body)) {
+    if (func->return_type != SF_TYPE_PRIMITIVE_VOID && !stmt_always_returns(func->body)) {
         sf_log(
             "Missing Return",
             "Function '%s' does not return a value of type '%s' in all paths.",
             "Check all paths for missing returns.", semantic->filename,
             SF_LOG_CODE_SEMANTIC_MISSING_RETURN, func->base.span, SF_LOG_SEVERITY_ERROR,
-            func->name, sf_type_kind_name[func->return_type]
+            func->name, sf_type_primitive_name[func->return_type]
         );
     }
 
@@ -639,7 +639,7 @@ static void analyze_return(sf_semantic *semantic, sf_ast_node_return *ret) {
     }
 
     if (ret->value == NULL) {
-        if (func->return_type != SF_TYPE_KIND_VOID) {
+        if (func->return_type != SF_TYPE_PRIMITIVE_VOID) {
             sf_log(
                 "Missing Return Value",
                 "Function '%s' expects a return value of type '%s', but this "
@@ -647,15 +647,15 @@ static void analyze_return(sf_semantic *semantic, sf_ast_node_return *ret) {
                 "Return a value of the expected type, or change the "
                 "function's return type to 'void'.",
                 semantic->filename, SF_LOG_CODE_SEMANTIC_NO_VALUE_RETURN, ret->base.span,
-                SF_LOG_SEVERITY_ERROR, func->name, sf_type_kind_name[func->return_type]
+                SF_LOG_SEVERITY_ERROR, func->name, sf_type_primitive_name[func->return_type]
             );
         }
 
         return;
     }
 
-    if (func->return_type == SF_TYPE_KIND_VOID) {
-        if (!sf_semantic_run_expr(semantic, ret->value, SF_TYPE_KIND_UNRESOLVED)) {
+    if (func->return_type == SF_TYPE_PRIMITIVE_VOID) {
+        if (!sf_semantic_run_expr(semantic, ret->value, SF_TYPE_PRIMITIVE_UNRESOLVED)) {
             return;
         }
 
@@ -666,7 +666,7 @@ static void analyze_return(sf_semantic *semantic, sf_ast_node_return *ret) {
             "Remove the returned value, or give the function a non-void "
             "return type.",
             semantic->filename, SF_LOG_CODE_SEMANTIC_VOID_RETURN_VALUE, ret->base.span,
-            SF_LOG_SEVERITY_ERROR, func->name, sf_type_kind_name[ret->value->resolved]
+            SF_LOG_SEVERITY_ERROR, func->name, sf_type_primitive_name[ret->value->resolved]
         );
 
         return;
@@ -767,30 +767,30 @@ static bool analyze_func_sym_attr(sf_semantic *semantic, sf_symbol_func sym) {
 }
 
 static bool check_assignment_type(
-    sf_type_kind resolved, sf_type_kind target, sf_span span, const char *filename
+    sf_type_primitive resolved, sf_type_primitive target, sf_span span, const char *filename
 ) {
-    if (resolved == SF_TYPE_KIND_UNRESOLVED) {
+    if (resolved == SF_TYPE_PRIMITIVE_UNRESOLVED) {
         return true;
     }
 
-    if (!sf_type_kind_is_same_group(resolved, target)) {
+    if (!sf_type_primitive_is_same_group(resolved, target)) {
         sf_log(
             "Type Mismatch", "Cannot assign '%s' to a variable of type '%s'.",
             "Make sure the expression type matches the variable type, or cast "
             "it.",
             filename, SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[resolved], sf_type_kind_name[target]
+            sf_type_primitive_name[resolved], sf_type_primitive_name[target]
         );
 
         return false;
     }
 
-    if (sf_type_kind_width_bits(resolved) > sf_type_kind_width_bits(target)) {
+    if (sf_type_primitive_width_bits(resolved) > sf_type_primitive_width_bits(target)) {
         sf_log(
             "Narrowing Conversion", "Cannot implicitly narrow '%s' to '%s'.",
             "Cast the value explicitly, or use a wider variable type.", filename,
             SF_LOG_CODE_SEMANTIC_INVALID_IMPLICIT_CAST, span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[resolved], sf_type_kind_name[target]
+            sf_type_primitive_name[resolved], sf_type_primitive_name[target]
         );
 
         return false;
@@ -800,14 +800,14 @@ static bool check_assignment_type(
 }
 
 static bool check_return_type(
-    sf_type_kind resolved, sf_type_kind target, const char *func_name, sf_span span,
+    sf_type_primitive resolved, sf_type_primitive target, const char *func_name, sf_span span,
     const char *filename
 ) {
-    if (resolved == SF_TYPE_KIND_UNRESOLVED) {
+    if (resolved == SF_TYPE_PRIMITIVE_UNRESOLVED) {
         return true;
     }
 
-    if (!sf_type_kind_is_same_group(resolved, target)) {
+    if (!sf_type_primitive_is_same_group(resolved, target)) {
         sf_log(
             "Type Mismatch",
             "Function '%s' expects to return '%s', but this expression has "
@@ -815,20 +815,20 @@ static bool check_return_type(
             "Make sure the returned expression matches the function's return "
             "type, or cast it.",
             filename, SF_LOG_CODE_SEMANTIC_TYPE_MISMATCH, span, SF_LOG_SEVERITY_ERROR,
-            func_name, sf_type_kind_name[target], sf_type_kind_name[resolved]
+            func_name, sf_type_primitive_name[target], sf_type_primitive_name[resolved]
         );
 
         return false;
     }
 
-    if (sf_type_kind_width_bits(resolved) > sf_type_kind_width_bits(target)) {
+    if (sf_type_primitive_width_bits(resolved) > sf_type_primitive_width_bits(target)) {
         sf_log(
             "Narrowing Conversion",
             "Cannot implicitly narrow '%s' to '%s' when returning from "
             "function '%s'.",
             "Cast the value explicitly, or change the function's return type.", filename,
             SF_LOG_CODE_SEMANTIC_INVALID_IMPLICIT_CAST, span, SF_LOG_SEVERITY_ERROR,
-            sf_type_kind_name[resolved], sf_type_kind_name[target], func_name
+            sf_type_primitive_name[resolved], sf_type_primitive_name[target], func_name
         );
 
         return false;
@@ -889,12 +889,12 @@ static void check_entry_parameters(sf_semantic *semantic, const sf_symbol_func *
 }
 
 static void check_entry_return(sf_semantic *semantic, const sf_symbol_func *entry) {
-    if (entry->return_type != SF_TYPE_KIND_I32) {
+    if (entry->return_type != SF_TYPE_PRIMITIVE_I32) {
         sf_log(
             "Invalid Return Type", "The '%s' function must return '%s'.",
             "Change the funtion return type.", semantic->filename,
             SF_LOG_CODE_SEMANTIC_INVALID_RETURN_TYPE, entry->span, SF_LOG_SEVERITY_ERROR,
-            entry->name, sf_type_kind_name[SF_TYPE_KIND_I32]
+            entry->name, sf_type_primitive_name[SF_TYPE_PRIMITIVE_I32]
         );
     }
 }

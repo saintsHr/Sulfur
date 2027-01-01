@@ -218,7 +218,7 @@ sf_ast_node_unary *sf_ast_node_new_unary(
 }
 
 sf_ast_node_cast *sf_ast_node_new_cast(
-    sf_arena *arena, sf_ast_node *operand, sf_type_kind target_type, sf_span span
+    sf_arena *arena, sf_ast_node *operand, sf_type_primitive target_type, sf_span span
 ) {
     sf_ast_node_cast *node =
         new_node(arena, sizeof(sf_ast_node_cast), SF_AST_NODE_TYPE_CAST, span);
@@ -234,7 +234,7 @@ sf_ast_node_cast *sf_ast_node_new_cast(
 }
 
 sf_ast_node_var_decl *sf_ast_node_new_var_decl(
-    sf_arena *arena, const char *name, sf_type_kind type, sf_ast_node *value,
+    sf_arena *arena, const char *name, sf_type_primitive type, sf_ast_node *value,
     sf_qualifiers qualifiers, sf_attributes attributes, sf_span span
 ) {
     sf_ast_node_var_decl *node =
@@ -304,7 +304,7 @@ sf_ast_node_while *sf_ast_node_new_while(
 }
 
 sf_ast_node_func_decl *sf_ast_node_new_func_decl(
-    sf_arena *arena, const char *name, sf_type_kind return_type, sf_qualifiers qualifiers,
+    sf_arena *arena, const char *name, sf_type_primitive return_type, sf_qualifiers qualifiers,
     sf_attributes attributes, sf_span span
 ) {
     sf_ast_node_func_decl *node =
@@ -386,7 +386,7 @@ sf_ast_node_namespace *sf_ast_node_new_namespace(sf_arena *arena, sf_span span) 
 sf_ast_node_struct_field *sf_ast_node_new_struct_field(
     sf_arena *arena,
     const char* name,
-    sf_type_kind type,
+    sf_type_primitive type,
     sf_span span
 ) {
     sf_ast_node_struct_field *node = new_node(
@@ -548,7 +548,7 @@ static void print_block_node(const sf_ast_node_block *node, size_t indent) {
 
 static void print_var_decl_node(const sf_ast_node_var_decl *node, size_t indent) {
     print_indent(indent);
-    printf("VarDecl %s %s\n", sf_type_kind_name[node->var_type], node->name);
+    printf("VarDecl %s %s\n", sf_type_primitive_name[node->var_type], node->name);
 
     print_node(node->value, indent + 1);
 }
@@ -591,7 +591,7 @@ static void print_unary_node(const sf_ast_node_unary *node, size_t indent) {
 
 static void print_cast_node(const sf_ast_node_cast *node, size_t indent) {
     print_indent(indent);
-    printf("Cast %s\n", sf_type_kind_name[node->target_type]);
+    printf("Cast %s\n", sf_type_primitive_name[node->target_type]);
 
     print_node(node->operand, indent + 1);
 }
@@ -630,7 +630,7 @@ static void print_while_node(const sf_ast_node_while *node, size_t indent) {
 
 static void print_func_decl_node(const sf_ast_node_func_decl *node, size_t indent) {
     print_indent(indent);
-    printf("Function %s %s\n", node->name, sf_type_kind_name[node->return_type]);
+    printf("Function %s %s\n", node->name, sf_type_primitive_name[node->return_type]);
 
     print_indent(indent + 1);
     printf("Parameters\n");
@@ -638,7 +638,7 @@ static void print_func_decl_node(const sf_ast_node_func_decl *node, size_t inden
     for (size_t i = 0; i < node->parameter_count; i++) {
         print_indent(indent + 2);
         printf(
-            "%s %s\n", sf_type_kind_name[node->parameters[i].type],
+            "%s %s\n", sf_type_primitive_name[node->parameters[i].type],
             node->parameters[i].name
         );
     }
@@ -703,7 +703,7 @@ static void print_struct_node(const sf_ast_node_struct *node, size_t indent) {
         print_indent(indent + 2);
         printf(
             "%s %s\n",
-            sf_type_kind_name[node->fields[i]->type],
+            sf_type_primitive_name[node->fields[i]->type],
             node->fields[i]->name
         );
     }
@@ -720,7 +720,7 @@ static void *new_node(sf_arena *arena, size_t size, sf_ast_node_type type, sf_sp
     memset(node, 0, size);
 
     node->type = type;
-    node->resolved = SF_TYPE_KIND_UNRESOLVED;
+    node->resolved = SF_TYPE_PRIMITIVE_UNRESOLVED;
     node->span = span;
 
     return node;

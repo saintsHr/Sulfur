@@ -110,7 +110,7 @@ static sf_ast_node *parse_cast(sf_parser *p) {
 
     while (sf_parser_peek(p)->type == SF_TOKEN_TYPE_KW_AS) {
         sf_span as_span = sf_parser_advance(p)->span;
-        sf_type_kind target_type;
+        sf_type_primitive target_type;
 
         if (!sf_parser_expect_type(
                 p, &target_type, "a type keyword after 'as'", "Use any type keyword."

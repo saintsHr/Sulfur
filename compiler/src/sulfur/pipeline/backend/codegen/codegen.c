@@ -199,12 +199,12 @@ static void format_operand(
 ) {
     dst_str[0] = '\0';
 
-    uint8_t size = sf_type_kind_width_bytes(op.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.value_type);
     const char *prefix = sf_size_prefix_string[sf_size_prefix_from_size(size)];
 
     switch (op.type) {
         case SF_IR_OPERAND_TYPE_IMMEDIATE: {
-            if (sf_type_kind_is_float(op.value_type)) {
+            if (sf_type_primitive_is_float(op.value_type)) {
                 snprintf(
                     dst_str, max_len, "__float%d__(%s)", size * 8, op.immediate_value
                 );
@@ -318,7 +318,7 @@ static void load_large_immediate(
     if (
         operand.type != SF_IR_OPERAND_TYPE_IMMEDIATE ||
         size < 8 ||
-        sf_type_kind_is_float(operand.value_type)
+        sf_type_primitive_is_float(operand.value_type)
     ) {
         return;
     }
@@ -342,9 +342,9 @@ static void emit_binary(
     format_operand(src2_fmt, sizeof(src2_fmt), op.operand3, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.operand1.value_type);
 
-    if (sf_type_kind_is_float(op.operand1.value_type)) {
+    if (sf_type_primitive_is_float(op.operand1.value_type)) {
         bool is_f32 = size == 4;
 
         const char *move_instr = is_f32 ? "movss" : "movsd";
@@ -398,9 +398,9 @@ static void emit_mult(sf_codegen *codegen, sf_ir_operation op, const sf_stack_ma
     format_operand(src2_fmt, sizeof(src2_fmt), op.operand3, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.operand1.value_type);
 
-    if (sf_type_kind_is_float(op.operand1.value_type)) {
+    if (sf_type_primitive_is_float(op.operand1.value_type)) {
         bool is_f32 = size == 4;
 
         const char *move_instr = is_f32 ? "movss" : "movsd";
@@ -424,7 +424,7 @@ static void emit_mult(sf_codegen *codegen, sf_ir_operation op, const sf_stack_ma
 
     if (size == 1) {
         const char *mul_instr =
-            sf_type_kind_is_signed(op.operand1.value_type) ? "imul" : "mul";
+            sf_type_primitive_is_signed(op.operand1.value_type) ? "imul" : "mul";
 
         emitf(codegen, "\tmov al, %s\n", src1_fmt);
 
@@ -455,9 +455,9 @@ static void emit_div(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map
     format_operand(src2_fmt, sizeof(src2_fmt), op.operand3, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.operand1.value_type);
 
-    if (sf_type_kind_is_float(op.operand1.value_type)) {
+    if (sf_type_primitive_is_float(op.operand1.value_type)) {
         bool is_f32 = size == 4;
 
         const char *move_instr = is_f32 ? "movss" : "movsd";
@@ -479,7 +479,7 @@ static void emit_div(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map
         return;
     }
 
-    bool is_signed = sf_type_kind_is_signed(op.operand1.value_type);
+    bool is_signed = sf_type_primitive_is_signed(op.operand1.value_type);
     const char *div_instr = is_signed ? "idiv" : "div";
 
     const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
@@ -531,9 +531,9 @@ static void emit_neg(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map
     format_operand(src1_fmt, sizeof(src1_fmt), op.operand2, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.operand1.value_type);
 
-    if (sf_type_kind_is_float(op.operand1.value_type)) {
+    if (sf_type_primitive_is_float(op.operand1.value_type)) {
         bool is_f32 = size == 4;
 
         const char *move_instr = is_f32 ? "movss" : "movsd";
@@ -581,7 +581,7 @@ static void emit_not(sf_codegen *codegen, sf_ir_operation op, const sf_stack_map
         return;
     }
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.operand1.value_type);
     const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
     emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
@@ -606,7 +606,7 @@ static void emit_shift(
     format_operand(src2_fmt, sizeof(src2_fmt), op.operand3, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.operand1.value_type);
     const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
     emitf(codegen, "\tmov %s, %s\n", reg_str, src1_fmt);
@@ -614,7 +614,7 @@ static void emit_shift(
     if (op.operand3.type == SF_IR_OPERAND_TYPE_IMMEDIATE) {
         emitf(codegen, "\t%s %s, %s\n", mnemonic, reg_str, src2_fmt);
     } else {
-        uint8_t src2_size = sf_type_kind_width_bytes(op.operand3.value_type);
+        uint8_t src2_size = sf_type_primitive_width_bytes(op.operand3.value_type);
         const char *reg = sf_register_string[sf_register_counter_from_size(src2_size)];
 
         emitf(codegen, "\tmov %s, %s\n", reg, src2_fmt);
@@ -627,7 +627,7 @@ static void emit_shift(
 static void emit_rshift(
     sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 ) {
-    const char *mnemonic = sf_type_kind_is_signed(op.operand1.value_type) ? "sar" : "shr";
+    const char *mnemonic = sf_type_primitive_is_signed(op.operand1.value_type) ? "sar" : "shr";
 
     emit_shift(codegen, mnemonic, op, map);
 }
@@ -644,8 +644,8 @@ static void emit_convert(
     const char *src_fmt,
     const char *dst_fmt
 ) {
-    bool is_src_float = sf_type_kind_is_float(op.operand2.value_type);
-    bool is_dst_float = sf_type_kind_is_float(op.operand1.value_type);
+    bool is_src_float = sf_type_primitive_is_float(op.operand2.value_type);
+    bool is_dst_float = sf_type_primitive_is_float(op.operand1.value_type);
 
     if (is_src_float && is_dst_float) {
         emit_convert_float_to_float(codegen, op, src_fmt, dst_fmt);
@@ -664,7 +664,7 @@ static void emit_convert_int_to_int(
     const char *src_fmt,
     const char *dst_fmt
 ) {
-    uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t dst_size = sf_type_primitive_width_bytes(op.operand1.value_type);
 
     const char *dst_reg = sf_register_string[sf_register_from_size(dst_size, false)];
 
@@ -679,10 +679,10 @@ static void emit_convert_int_to_float(
     const char *src_fmt,
     const char *dst_fmt
 ) {
-    uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
-    uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t src_size = sf_type_primitive_width_bytes(op.operand2.value_type);
+    uint8_t dst_size = sf_type_primitive_width_bytes(op.operand1.value_type);
 
-    bool is_signed = sf_type_kind_is_signed(op.operand2.value_type);
+    bool is_signed = sf_type_primitive_is_signed(op.operand2.value_type);
 
     const char *rax = sf_register_string[sf_register_from_size(8, false)];
     const char *dst_reg = sf_register_string[sf_register_from_size(dst_size, true)];
@@ -731,10 +731,10 @@ static void emit_convert_float_to_int(
     const char *src_fmt,
     const char *dst_fmt
 ) {
-    uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
-    uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t src_size = sf_type_primitive_width_bytes(op.operand2.value_type);
+    uint8_t dst_size = sf_type_primitive_width_bytes(op.operand1.value_type);
 
-    bool is_signed = sf_type_kind_is_signed(op.operand1.value_type);
+    bool is_signed = sf_type_primitive_is_signed(op.operand1.value_type);
 
     uint8_t work_size = dst_size == 8 || (dst_size == 4 && !is_signed) ? 8 : 4;
 
@@ -810,8 +810,8 @@ static void emit_convert_float_to_float(
     const char *src_fmt,
     const char *dst_fmt
 ) {
-    uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
-    uint8_t dst_size = sf_type_kind_width_bytes(op.operand1.value_type);
+    uint8_t src_size = sf_type_primitive_width_bytes(op.operand2.value_type);
+    uint8_t dst_size = sf_type_primitive_width_bytes(op.operand1.value_type);
 
     const char *src_reg = sf_register_string[sf_register_from_size(src_size, true)];
     const char *dst_reg = sf_register_string[sf_register_from_size(dst_size, true)];
@@ -914,10 +914,10 @@ static void emit_relational(
     format_operand(src2_fmt, sizeof(src2_fmt), op.operand3, map);
     format_operand(dst_fmt, sizeof(dst_fmt), op.operand1, map);
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand2.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.operand2.value_type);
 
-    bool is_float = sf_type_kind_is_float(op.operand2.value_type);
-    bool is_signed = !is_float && sf_type_kind_is_signed(op.operand2.value_type);
+    bool is_float = sf_type_primitive_is_float(op.operand2.value_type);
+    bool is_signed = !is_float && sf_type_primitive_is_signed(op.operand2.value_type);
 
     const char *set_instr = NULL;
 
@@ -1014,7 +1014,7 @@ static void emit_jmp_cond(
 
     format_operand(cond_fmt, sizeof(cond_fmt), op.operand2, map);
 
-    uint8_t size = sf_type_kind_width_bytes(op.operand2.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(op.operand2.value_type);
     const char *reg_str = sf_register_string[sf_register_from_size(size, false)];
 
     emitf(codegen, "\tmov %s, %s\n", reg_str, cond_fmt);
@@ -1026,7 +1026,7 @@ static void emit_return(
     sf_codegen *codegen, sf_ir_operation op, const sf_stack_map *map
 ) {
     if (op.operand1.type != SF_IR_OPERAND_TYPE_NONE) {
-        uint8_t size = sf_type_kind_width_bytes(op.operand1.value_type);
+        uint8_t size = sf_type_primitive_width_bytes(op.operand1.value_type);
         const char *reg = sf_register_string[sf_register_from_size(size, false)];
 
         char fmt[FMT_SIZE];
@@ -1065,7 +1065,7 @@ static void emit_function(sf_codegen *codegen, const sf_ir_function *func) {
     if (func->parameter_count > 0) {
         for (size_t i = 0; i < func->parameter_count; i++) {
             const char *name = func->parameters[i].name;
-            uint8_t size = sf_type_kind_width_bytes(func->parameters[i].type);
+            uint8_t size = sf_type_primitive_width_bytes(func->parameters[i].type);
 
             const char *prefix = sf_size_prefix_string[sf_size_prefix_from_size(size)];
             sf_stack_offset_size offset = stack_offset(&map, name);
@@ -1115,13 +1115,13 @@ static void emit_call(
         char fmt[FMT_SIZE];
         format_operand(fmt, sizeof(fmt), param, map);
 
-        uint8_t size = sf_type_kind_width_bytes(param.value_type);
+        uint8_t size = sf_type_primitive_width_bytes(param.value_type);
         uint8_t reg_size = size <= 2 ? 4 : size;
         const char *reg = sf_register_string[sf_register_param((uint8_t)i, reg_size)];
 
         if (size <= 2 && param.type != SF_IR_OPERAND_TYPE_IMMEDIATE) {
             const char *ext =
-                sf_type_kind_is_signed(param.value_type) ? "movsx" : "movzx";
+                sf_type_primitive_is_signed(param.value_type) ? "movsx" : "movzx";
             emitf(codegen, "\t%s %s, %s\n", ext, reg, fmt);
         } else {
             emitf(codegen, "\tmov %s, %s\n", reg, fmt);
@@ -1138,7 +1138,7 @@ static void emit_call(
         char fmt[FMT_SIZE];
         format_operand(fmt, sizeof(fmt), call.operand1, map);
 
-        uint8_t size = sf_type_kind_width_bytes(call.operand1.value_type);
+        uint8_t size = sf_type_primitive_width_bytes(call.operand1.value_type);
         const char *reg = sf_register_string[sf_register_from_size(size, false)];
 
         emitf(codegen, "\tmov %s, %s\n", fmt, reg);
@@ -1296,11 +1296,11 @@ static void emit_float_literals(sf_codegen *codegen) {
             const char *directive = "";
 
             switch (literal->type) {
-                case SF_TYPE_KIND_F32:
+                case SF_TYPE_PRIMITIVE_F32:
                     directive = "dd";
                     break;
 
-                case SF_TYPE_KIND_F64:
+                case SF_TYPE_PRIMITIVE_F64:
                     directive = "dq";
                     break;
 
@@ -1326,7 +1326,7 @@ static void emit_stack_arg(
     char fmt[FMT_SIZE];
     format_operand(fmt, sizeof(fmt), param, map);
 
-    uint8_t size = sf_type_kind_width_bytes(param.value_type);
+    uint8_t size = sf_type_primitive_width_bytes(param.value_type);
     bool is_imm = param.type == SF_IR_OPERAND_TYPE_IMMEDIATE;
 
     if (is_imm || size == 8) {
@@ -1334,7 +1334,7 @@ static void emit_stack_arg(
     } else if (size == 4) {
         emitf(codegen, "\tmov eax, %s\n", fmt);
     } else {
-        const char *ext = sf_type_kind_is_signed(param.value_type) ? "movsx" : "movzx";
+        const char *ext = sf_type_primitive_is_signed(param.value_type) ? "movsx" : "movzx";
         emitf(codegen, "\t%s rax, %s\n", ext, fmt);
     }
 
@@ -1386,9 +1386,9 @@ static void emit_load_int(
     sf_ir_operation op,
     const char *src_fmt
 ) {
-    uint8_t src_size = sf_type_kind_width_bytes(op.operand2.value_type);
+    uint8_t src_size = sf_type_primitive_width_bytes(op.operand2.value_type);
 
-    bool is_signed = sf_type_kind_is_signed(op.operand2.value_type);
+    bool is_signed = sf_type_primitive_is_signed(op.operand2.value_type);
 
     const char *eax = sf_register_string[sf_register_from_size(4, false)];
     const char *rax = sf_register_string[sf_register_from_size(8, false)];

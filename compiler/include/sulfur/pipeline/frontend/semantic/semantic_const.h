@@ -11,7 +11,7 @@ bool sf_semantic_const_eval_float(sf_ast_node *node, double *out_value);
 bool sf_semantic_const_eval_bool(sf_ast_node *node, bool *out_value);
 
 bool sf_semantic_const_check_overflow(
-    sf_ast_node *node, sf_type_kind resolved, const char *filename
+    sf_ast_node *node, sf_type_primitive resolved, const char *filename
 );
 
 bool sf_semantic_const_is_zero(sf_ast_node *node, bool is_signed, bool is_float);
